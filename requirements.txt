@@ -1,0 +1,20 @@
+# KaneMotion — Wallpaper Animation Studio
+# PyTorch (CUDA or CPU) is installed separately by Install.bat / Setup.exe
+flask>=3.0
+numpy>=1.26
+scipy>=1.13
+opencv-python>=4.10
+pillow>=10.2
+scikit-image>=0.24
+transformers>=5.0
+huggingface_hub>=0.28
+safetensors>=0.4
+imageio>=2.34
+imageio-ffmpeg>=0.5
+onnx>=1.16
+onnxruntime>=1.18
+tyro>=0.8
+PyYAML>=6.0
+requests>=2.31
+rich>=13.7
+tqdm>=4.66

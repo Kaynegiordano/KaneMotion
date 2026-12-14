@@ -1,0 +1,26 @@
+# Python / Virtualenvs / Embedded runtime
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+python/
+hf/
+
+# AI Models & External Repos (auto-downloaded by download_models.py / Setup)
+models/
+externes/
+
+# User projects, local config & secrets
+projects/
+config.json
+studio/.gemini_key.json
+studio/projects/
+
+# Build artifacts
+installer/build/
+installer/dist/
+*.spec
+*.log
+.DS_Store
+Thumbs.db

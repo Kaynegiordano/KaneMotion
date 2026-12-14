@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KaneMotion — Wallpaper Animation Studio</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Multi-Layer Synchronized Render Stage -->
+  <div id="stage">
+    <canvas id="bgCanvas"></canvas>
+    <canvas id="midFxCanvas"></canvas>
+    <canvas id="charCanvas"></canvas>
+    <canvas id="fgFxCanvas"></canvas>
+    <canvas id="editorCanvas"></canvas>
+  </div>
+
+  <!-- Welcome Overlay (shown on first launch when no project exists yet) -->
+  <div id="welcomeOverlay" class="modal-overlay hidden">
+    <div class="modal-card glass" style="max-width:540px;text-align:center;padding:30px 28px;">
+      <div style="font-size:34px;margin-bottom:6px;">✦</div>
+      <h2 style="margin:0 0 6px;font-size:24px;letter-spacing:0.3px;">Kane<span style="color:#45e39c;">Motion</span></h2>
+      <p style="margin:0 0 18px;font-size:13px;opacity:0.78;">Wallpaper Animation Studio — Animez vos illustrations par IA locale</p>
+      <p class="modal-sub" style="text-align:left;line-height:1.55;margin-bottom:18px;">
+        <strong>1.</strong> Glissez-déposez une illustration (PNG, JPG ou WebP) n'importe où sur la fenêtre, ou cliquez ci-dessous.<br />
+        <strong>2.</strong> L'IA locale sépare automatiquement le personnage, reconstruit le décor, calcule la profondeur 3D et prépare le visage animé.<br />
+        <strong>3.</strong> Ajustez les animations en temps réel puis exportez vers <strong>Wallpaper Engine</strong>, en <strong>Vidéo boucle parfaite</strong> ou en <strong>PSD</strong>.
+      </p>
+      <div style="display:flex;justify-content:center;gap:10px;">
+        <button id="btnWelcomeImport" class="primary-btn" style="padding:11px 22px;font-size:14px;">+ Importer ma première illustration</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Drag & Drop Overlay -->
+  <div id="dropOverlay" class="drop-overlay hidden">
+    <div class="drop-card glass">
+      <div class="drop-icon">✦</div>
+      <h2>Dépose ton illustration ici</h2>
+      <p>Séparation IA Perso/Décor • Paupières peintes auto • Profondeur 3D • Pivots Corps</p>
+    </div>
+  </div>
+
+  <!-- AI Pipeline Progress Modal -->
+  <div id="progressOverlay" class="modal-overlay hidden">
+    <div class="modal-card glass">
+      <h3>Traitement IA sur GPU</h3>
+      <p id="progressStep">Initialisation...</p>
+      <div class="progress-track">
+        <div id="progressBar" class="progress-bar"></div>
+      </div>
+      <div class="progress-pct" id="progressPct">0%</div>
+    </div>
+  </div>
+
+  <!-- Export Wallpaper Engine Modal -->
+  <div id="exportOverlay" class="modal-overlay hidden">
+    <div class="modal-card glass">
+      <h3>Exporter pour Wallpaper Engine</h3>
+      <p class="modal-sub">Exporte en <strong>Scène Native Wallpaper Engine</strong> (<code>scene.json</code> + textures <code>.tex</code>, 100 % éditable dans l'Éditeur WE) ou en <strong>Web Wallpaper</strong>.</p>
+      <label class="field-label">
+        Nom du Wallpaper
+        <input type="text" id="inpExportTitle" value="Mon Wallpaper — KaneMotion" />
+      </label>
+      <label class="field-label">
+        Format d'export
+        <select id="selExportFormat" class="modal-select">
+          <option value="scene" selected>Scène Native Wallpaper Engine (Shaders HLSL + Inspector WE)</option>
+          <option value="web">Web Wallpaper (index.html — Rendu WebGL Studio)</option>
+          <option value="psd">🎨 Fichier PSD Multi-Calques (Photoshop / Krita / Photopea)</option>
+        </select>
+      </label>
+      <label class="field-label" id="wrapExportRes">
+        Résolution Scène Wallpaper Engine (Tag Workshop)
+        <select id="selExportRes" class="modal-select">
+          <option value="auto" selected>Auto — Palier WE optimal (1080p / 2K / 4K selon source)</option>
+          <option value="1920x1080">1920 × 1080 (Full HD 16:9)</option>
+          <option value="2560x1440">2560 × 1440 (2K QHD 16:9)</option>
+          <option value="3840x2160">3840 × 2160 (4K UHD 16:9)</option>
+          <option value="3440x1440">3440 × 1440 (Ultrawide 21:9)</option>
+          <option value="source">Originale brute (taille exacte image)</option>
+        </select>
+      </label>
+      <label class="field-label checkbox-field" id="wrapInstallToWe">
+        Installation automatique
+        <span class="chk-inline">
+          <input type="checkbox" id="chkInstallToWe" checked />
+          <span>Copier directement dans Wallpaper Engine (<code>projects/myprojects</code>)</span>
+        </span>
+      </label>
+      <div id="exportResult" class="export-result hidden"></div>
+      <div class="modal-actions">
+        <button id="btnCancelExport" class="action-btn">Fermer</button>
+        <button id="btnConfirmExport" class="primary-btn">Exporter maintenant</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Perfect-Loop Video Export Modal -->
+  <div id="videoOverlay" class="modal-overlay hidden">
+    <div class="modal-card modal-wide glass">
+      <h3>Exporter en Vidéo (Boucle Parfaite)</h3>
+      <p class="modal-sub">Exporte exactement tes réglages actuels en <strong>boucle mathématiquement parfaite</strong> (respiration, poitrine, rideaux, cheveux, rayons, particules et clignement synchronisés sur le cycle).</p>
+
+      <label class="field-label">
+        Nom du fichier
+        <input type="text" id="inpVideoTitle" value="KaneMotion_Loop" />
+      </label>
+
+      <label class="field-label">
+        Codec &amp; Format
+        <select id="selVideoCodec" class="modal-select">
+          <option value="mp4_h264">MP4 — H.264 Universel (Wallpaper Engine / X / Discord)</option>
+          <option value="mp4_h264_nvenc">MP4 — H.264 RTX NVENC (Encodage GPU ultra-rapide)</option>
+          <option value="mp4_hevc">MP4 — H.265 / HEVC RTX (Très haute qualité 1440p/4K)</option>
+          <option value="mp4_av1_nvenc">MP4 — AV1 RTX NVENC (Qualité max / fichier léger)</option>
+          <option value="webm_vp9">WebM — VP9 (Web &amp; Wallpaper Engine WebM)</option>
+          <option value="mov_prores">MOV — Apple ProRes 422 HQ (Montage pro)</option>
+          <option value="gif_loop">GIF — Boucle optimisée (Partage rapide)</option>
+        </select>
+      </label>
+
+      <div class="form-grid-3">
+        <label class="field-label">
+          Résolution
+          <select id="selVideoRes" class="modal-select">
+            <option value="source">Originale (image)</option>
+            <option value="1280x720">1280×720 (HD)</option>
+            <option value="1920x1080" selected>1920×1080 (Full HD)</option>
+            <option value="2560x1440">2560×1440 (2K QHD)</option>
+            <option value="3840x2160">3840×2160 (4K UHD)</option>
+          </select>
+        </label>
+        <label class="field-label">
+          Durée boucle
+          <select id="selVideoDur" class="modal-select">
+            <option value="4">4 secondes</option>
+            <option value="6">6 secondes</option>
+            <option value="8" selected>8 secondes</option>
+            <option value="10">10 secondes</option>
+            <option value="12">12 secondes</option>
+          </select>
+        </label>
+        <label class="field-label">
+          Images/sec (FPS)
+          <select id="selVideoFps" class="modal-select">
+            <option value="24">24 FPS (Cinéma)</option>
+            <option value="30">30 FPS</option>
+            <option value="60" selected>60 FPS (Fluide)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="form-grid-2">
+        <label class="field-label">
+          Qualité d'encodage
+          <select id="selVideoQuality" class="modal-select">
+            <option value="compact">Compacte (léger)</option>
+            <option value="high" selected>Élevée (recommandé)</option>
+            <option value="ultra">Ultra (quasi sans perte)</option>
+          </select>
+        </label>
+        <label class="field-label checkbox-field">
+          Clignement dans la boucle
+          <span class="chk-inline">
+            <input type="checkbox" id="chkVideoBlink" checked />
+            <span>Inclure clignement doux naturel</span>
+          </span>
+        </label>
+      </div>
+
+      <div id="videoProgressWrap" class="video-progress hidden">
+        <div class="vp-row">
+          <span id="videoProgressLabel">Préparation...</span>
+          <span id="videoProgressPct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="videoProgressBar" class="progress-bar"></div>
+        </div>
+      </div>
+
+      <div id="videoResult" class="export-result hidden"></div>
+
+      <div class="modal-actions">
+        <button id="btnCancelVideo" class="action-btn">Fermer</button>
+        <button id="btnStartVideo" class="primary-btn">Lancer l'export vidéo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nano Banana 3 & External PNG Layers Modal -->
+  <div id="nb3Overlay" class="modal-overlay hidden">
+    <div class="modal-card modal-wide glass" style="max-height:90vh;overflow-y:auto;">
+      <h3>🍌 Nano Banana 3 Pro &amp; Import Multi-Calques</h3>
+      <p class="modal-sub">Génère des <strong>calques séparés qualité Zipzi / Live2D</strong> (1 calque par message sur fond Chroma <code>#00FF00</code> : notre moteur enlève le fond sans aucun halo vert et réaligne automatiquement au pixel près !).</p>
+
+      <div class="nb3-tabs">
+        <button id="btnNb3TabApp" class="nb3-tab active">✨ App Gemini (Gratuit, Sans API)</button>
+        <button id="btnNb3TabApi" class="nb3-tab">⚡ API Automatique (AI Studio)</button>
+      </div>
+
+      <!-- Quick Live2D/Zipzi Pipeline Shortcuts (Full Pack first!) -->
+      <div class="nb3-steps-bar" title="Clique un mode pour charger automatiquement le prompt calibré + la destination">
+        <button type="button" class="nb3-step-pill" data-task="full_pack" style="border-color:var(--accent-gold);background:rgba(245,201,122,0.18);">⭐ Pack Complet + PSD</button>
+        <button type="button" class="nb3-step-pill" data-task="bg_clean">1. 🏞️ Décor seul</button>
+        <button type="button" class="nb3-step-pill" data-task="back_hair">2. 💇‍♀️ Cheveux arrière</button>
+        <button type="button" class="nb3-step-pill" data-task="body_under">3. 🩹 Corps dessous</button>
+        <button type="button" class="nb3-step-pill" data-task="front_hair">4. ✨ Mèches avant</button>
+        <button type="button" class="nb3-step-pill" data-task="limb_prop">5. 🦾 Bras / Arme</button>
+        <button type="button" class="nb3-step-pill" data-task="mid_creature">6. 🐉 Dragon / Plan Z</button>
+      </div>
+
+      <!-- Shared Task, Chroma & Prompt Builder -->
+      <div class="form-grid-2">
+        <label class="field-label">
+          Mode de découpe Nano Banana 3
+          <select id="selNb3Task" class="modal-select">
+            <option value="full_pack" selected>📦 Pack Complet Multi-Calques (Découpe maximale + Création auto .PSD !)</option>
+            <option value="bg_clean">🏞️ Décor seul (Inpainting complet sans perso)</option>
+            <option value="char_rgba">🧍 Personnage complet (Détourage ultra-fin)</option>
+            <option value="back_hair">💇‍♀️ Cheveux Arrière (Inpaintés derrière cou/épaules !)</option>
+            <option value="front_hair">✨ Mèches Avant &amp; Frange seules</option>
+            <option value="body_under">🩹 Corps « Dessous » (Repeint sous un bras/mèche retiré)</option>
+            <option value="cloth_part">👗 Pan de robe / Cape / Voile seul</option>
+            <option value="limb_prop">🦾 Bras + Main / Arme / Faux / Épée seul</option>
+            <option value="mid_creature">🐉 Créature / Dragon / Liane (Plan Z Milieu)</option>
+            <option value="custom_element">✂️ Élément sur-mesure...</option>
+          </select>
+        </label>
+        <label class="field-label">
+          Fond de détourage (Anti-Damier !)
+          <select id="selNb3Chroma" class="modal-select">
+            <option value="green" selected>🟩 Chroma Vert #00FF00 (Recommandé App Gemini)</option>
+            <option value="magenta">🟪 Chroma Magenta #FF00FF (Si l'objet est vert)</option>
+            <option value="transparent">🏁 RGBA Transparent natif (API / Photoshop)</option>
+          </select>
+        </label>
+      </div>
+      <label class="field-label" id="wrapNb3CustomElem" style="display:none;">
+        Élément exact à isoler (ou à retirer pour « Corps dessous »)
+        <input type="text" id="inpNb3CustomElem" placeholder="ex: la cape rouge, le bras gauche et l'épée, le dragon blanc..." />
+      </label>
+
+      <label class="field-label">
+        Prompt Pro calibré Nano Banana 3 (alignement 1:1 + zéro damier)
+        <textarea id="txtNb3Prompt" class="nb3-textarea" rows="5"></textarea>
+      </label>
+
+      <!-- TAB 1: GEMINI APP WORKFLOW (COPY PROMPT + DROP PNGs) -->
+      <div id="nb3PaneApp" class="nb3-pane">
+        <div class="nb3-btn-row">
+          <button id="btnNb3CopyPrompt" class="mini-btn primary-mini">📋 Copier le prompt</button>
+          <a href="https://gemini.google.com/" target="_blank" rel="noopener" class="mini-btn" style="text-decoration:none;">🔗 Ouvrir Gemini</a>
+          <span class="ctx-hint" style="margin-left:auto;">Envoie ton image + ce prompt dans Gemini, puis glisse le résultat ici</span>
+        </div>
+
+        <div class="nb3-import-box">
+          <div class="form-grid-2">
+            <label class="field-label">
+              Destination du calque importé
+              <select id="selPngDest" class="modal-select">
+                <option value="pack" selected>📦 Pack Complet Auto (Trie tous les calques + Crée le .PSD !)</option>
+                <option value="front">Calque animé — Devant le perso</option>
+                <option value="back">Calque animé — Derrière le perso (Cheveux arr./Cape)</option>
+                <option value="bg_mid">🏔️ Calque Plan Z Milieu (Dragon / Liane / Décor)</option>
+                <option value="background">Remplacer le Décor (background.png)</option>
+                <option value="character">Remplacer le Personnage (character.png)</option>
+              </select>
+            </label>
+            <label class="field-label" id="wrapPngAnimMode">
+              Animation du calque
+              <select id="selPngMode" class="modal-select">
+                <option value="swing" selected>Balancement (Bras/Arme)</option>
+                <option value="ribbon">Vague (Mèches/Ruban)</option>
+                <option value="cape">Vent (Cape/Robe)</option>
+                <option value="float">Flottement Libre</option>
+                <option value="serpent">🐉 Serpent (Dragon/Queue/Liane)</option>
+                <option value="breathe_part">🫁 Respiration (Mâchoire/Aile)</option>
+              </select>
+            </label>
+          </div>
+          <label class="chk-inline" style="margin-top:6px;">
+            <input type="checkbox" id="chkPngAutoAlign" checked />
+            <span>Réalignement auto sous-pixel sur l'illustration originale (corrige les légers décalages Gemini)</span>
+          </label>
+          <label class="chk-inline" id="wrapPngSub" style="margin-top:4px;">
+            <input type="checkbox" id="chkPngSubtract" />
+            <span>Soustraire aussi cet élément de <code>character.png</code> (utile si tu n'as pas fait le calque « Corps dessous »)</span>
+          </label>
+          <div id="nb3DropZone" class="nb3-dropzone">
+            <strong>📥 Glisse tout ton Pack d'images Nano Banana (ou un .PSD) ici</strong> (ou clique pour parcourir)<br>
+            <small>Détourage Chroma anti-halo + Réalignement auto + Assemblage Live2D + Création automatique du .PSD !</small>
+          </div>
+          <div id="nb3PackResult" class="export-result hidden" style="margin-top:8px;"></div>
+          <input type="file" id="inpNb3PngFiles" accept=".psd,image/vnd.adobe.photoshop,image/png,image/webp,image/jpeg" multiple hidden />
+        </div>
+      </div>
+
+      <!-- TAB 2: DIRECT OFFICIAL GEMINI API (OPTIONAL) -->
+      <div id="nb3PaneApi" class="nb3-pane hidden">
+        <div class="nb3-api-note">
+          Le compte grand public <code>gemini.google.com</code> n'a pas d'accès direct logiciel. Pour 100 % d'automatisation depuis le Studio, colle une clé API gratuite/payante depuis <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--accent-gold);">Google AI Studio</a> (stockée uniquement sur ton PC).
+        </div>
+        <div class="nb3-key-row">
+          <input type="password" id="inpNb3ApiKey" placeholder="Clé API Gemini (AIza...)" style="flex:1;" />
+          <button id="btnNb3SaveKey" class="mini-btn">Enregistrer clé</button>
+          <span id="nb3KeyStatus" class="ctx-hint"></span>
+        </div>
+        <div class="form-grid-2">
+          <label class="field-label">
+            Modèle API
+            <select id="selNb3Model" class="modal-select">
+              <option value="gemini-nano-banana-3" selected>Nano Banana 3 (Multi-calques RGBA)</option>
+              <option value="gemini-nano-banana-2.1">Nano Banana 2.1 (GA — Rapide &amp; 4K)</option>
+              <option value="gemini-3-pro-image">Nano Banana Pro (Haute précision)</option>
+            </select>
+          </label>
+          <label class="field-label">
+            Résolution cible
+            <select id="selNb3Size" class="modal-select">
+              <option value="2K" selected>2K (Recommandé)</option>
+              <option value="4K">4K UHD</option>
+              <option value="1K">1K (Rapide)</option>
+            </select>
+          </label>
+        </div>
+        <button id="btnNb3RunApi" class="primary-btn" style="width:100%;">✨ Générer automatiquement avec l'image actuelle</button>
+        <div id="nb3ApiResults" class="nb3-results hidden"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btnCloseNb3" class="action-btn">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v5.0 Automated 0-100 Quality Audit Modal -->
+  <div id="auditOverlay" class="modal-overlay hidden">
+    <div class="modal-card modal-wide glass" style="max-height:88vh;overflow-y:auto;">
+      <h3>🩺 Audit Automatique KaneMotion (Score 0–100)</h3>
+      <p class="modal-sub">Contrôle objectif pixel-à-pixel : fidélité composite, contours sans halo/chroma, alignement des calques, inpainting du décor, cartes 3D / Normales et sécurité du rig.</p>
+      <div id="auditBody" class="audit-body"></div>
+      <div class="modal-actions">
+        <button id="btnRebuildNormals" class="action-btn gold-outline">🗺️ Regénérer Normal Maps</button>
+        <button id="btnCloseAudit" class="primary-btn">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Studio Reset Modal (Start From Scratch / Manual Mode) -->
+  <div id="resetOverlay" class="modal-overlay hidden">
+    <div class="modal-card glass" style="max-width:520px;">
+      <h3>↺ Réinitialiser l'animation</h3>
+      <p class="modal-sub">La proposition automatique à l'ouverture ne te plaît pas ? Choisis comment repartir — une <strong>sauvegarde automatique</strong> est créée avant tout effacement.</p>
+      <div style="display:flex;flex-direction:column;gap:10px;margin:14px 0;">
+        <button id="btnResetBlank" class="primary-btn" style="text-align:left;padding:12px 14px;line-height:1.35;">
+          <strong>🧹 Partir de zéro (Mode Manuel — Tout à 0)</strong><br />
+          <span style="font-size:11.5px;opacity:0.86;font-weight:400;">Garde le personnage détouré, le décor, la profondeur et les yeux, mais efface tous les masques, cheveux, flux, zones, chaînes d'os, épingles et effets pour tout faire toi-même.</span>
+        </button>
+        <button id="btnResetSlidersZero" class="action-btn" style="text-align:left;padding:10px 14px;line-height:1.35;">
+          <strong>🎚️ Mettre tous les curseurs à 0 (Garder masques &amp; zones)</strong><br />
+          <span style="font-size:11.5px;opacity:0.78;font-weight:400;">Fige tous les mouvements et effets visuels sans supprimer tes masques, cheveux ni zones.</span>
+        </button>
+        <button id="btnResetDefaults" class="action-btn" style="text-align:left;padding:10px 14px;line-height:1.35;">
+          <strong>✨ Rétablir les réglages Studio par défaut</strong><br />
+          <span style="font-size:11.5px;opacity:0.78;font-weight:400;">Réapplique les valeurs d'animation standard du Studio.</span>
+        </button>
+        <button id="btnResetRestore" class="action-btn gold-outline" style="display:none;text-align:left;padding:10px 14px;line-height:1.35;">
+          <strong>↩️ Annuler le dernier Reset (Restaurer avant effacement)</strong><br />
+          <span style="font-size:11.5px;opacity:0.82;font-weight:400;">Récupère exactement tes masques, zones, chaînes d'os et réglages d'avant le Reset.</span>
+        </button>
+      </div>
+      <div class="modal-actions">
+        <button id="btnCloseReset" class="action-btn">Annuler</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal floating toggle when UI is hidden -->
+  <button id="btnShowUI" class="floating-pill hidden" title="Afficher le Studio (H)">
+    <span class="dot"></span> Studio <kbd>H</kbd>
+  </button>
+
+  <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp" hidden />
+
+  <!-- Studio Overlay UI -->
+  <div id="studioUI">
+    <!-- Top Bar -->
+    <header class="topbar glass">
+      <div class="brand">
+        <div class="brand-title" title="KaneMotion — Wallpaper Animation Studio">Kane<span>Motion</span></div>
+        <select id="selProject" class="view-select project-select" title="Changer de projet KaneMotion"></select>
+        <div class="fps-badge"><span id="fpsVal">60</span> FPS</div>
+      </div>
+
+      <!-- Studio Tool Switcher -->
+      <div class="tool-pills">
+        <button class="pill active" data-tool="preview">Aperçu</button>
+        <button class="pill" data-tool="eyes">Yeux</button>
+        <button class="pill" data-tool="body">Zones</button>
+        <button class="pill" data-tool="bones" title="Chaînes d'os articulées multi-segments (Queue de cheval, bras, cape, queue de sirène — zéro étirement !)">🦴 Squelette</button>
+        <button class="pill" data-tool="bgflow" title="Pinceau Flux Directionnel Continu (Eau, Nuages, Brume, Voiles façon Wallpaper Engine Pro)">🌊 Flux</button>
+        <button class="pill" data-tool="brush">Masques</button>
+        <button class="pill" data-tool="pins">Épingles</button>
+        <button class="pill" data-tool="hair" title="Flux capillaire IA + pinceau mèches dirigées (sans découpe !)">🌬️ Cheveux</button>
+        <button class="pill" data-tool="detach" title="Détacher un élément (épée, bras, ruban, cape...) sur son propre calque en 1 clic">✂️ Calques</button>
+      </div>
+
+      <!-- Layer Inspection & Actions -->
+      <div class="top-actions">
+        <select id="selViewMode" class="view-select" title="Vue des calques">
+          <option value="final">Vue : Rendu Final</option>
+          <option value="char">Vue : Personnage seul</option>
+          <option value="bg">Vue : Décor seul (Inpaint)</option>
+          <option value="depth">Vue : Profondeur 3D</option>
+          <option value="normal">Vue : Normal Map 3D</option>
+          <option value="masks">Vue : Masques Décor / Perso</option>
+        </select>
+        <button id="btnImport" class="action-btn accent-outline" title="Importer une nouvelle image (ou glisser-déposer)">+ Importer</button>
+        <button id="btnResetTop" class="action-btn" title="Réinitialiser l'animation (Partir de zéro en mode manuel ou curseurs à 0)">↺ Reset</button>
+        <button id="btnRetouchePsd" class="action-btn" style="display:none;" title="Exporter en calques.psd et ouvrir dans l'éditeur externe">🎨 Retouche</button>
+        <button id="btnReloadPsd" class="action-btn" style="display:none;" title="Recharger calques.psd après modification externe">🔄 PSD</button>
+        <button id="btnForgeInpaint" class="action-btn" style="display:none;" title="Affiner le décor reconstitué avec Forge / Anima local">✨ Forge BG</button>
+        <button id="btnNb3" class="action-btn gold-outline" title="Nano Banana 3 (Optionnel : Prompts Gemini + Import calques PNG / API)">🍌 NB3</button>
+        <button id="btnVideo" class="action-btn gold-outline" title="Exporter en vidéo boucle parfaite (MP4 / HEVC / WebM / ProRes / GIF)">Export Vidéo</button>
+        <button id="btnExport" class="primary-btn" title="Exporter en Web Wallpaper prêt pour Wallpaper Engine">Export WE</button>
+        <button id="btnTogglePanels" class="action-btn" title="Masquer / afficher les panneaux latéraux pour travailler sur les côtés (Tab ou P)">◧ <kbd>Tab</kbd></button>
+        <button id="btnCinema" class="action-btn" title="Plein écran pur (H)"><kbd>H</kbd></button>
+      </div>
+    </header>
+
+    <!-- Contextual Floating Toolbar for Active Editor Tool -->
+    <div id="toolBar" class="context-bar glass hidden">
+      <!-- Eye Calibrator -->
+      <div id="ctxEyes" class="ctx-group hidden">
+        <span class="ctx-title">Calibrage Yeux</span>
+        <span class="ctx-hint">Glisse centre / largeur / hauteur — « Enregistrer » régénère les paupières peintes</span>
+        <label class="ctx-inline">
+          Test paupières
+          <input type="range" id="slEyeTestBlink" min="0" max="1" step="0.01" value="0.55" />
+          <output id="valEyeTestBlink">0.55</output>
+        </label>
+        <button id="btnSaveEyes" class="mini-btn primary-mini">Enregistrer</button>
+        <button id="btnExitTool1" class="mini-btn">Terminer</button>
+      </div>
+
+      <!-- Body Pivots, Articulated Hands & Custom Motion Zones Editor -->
+      <div id="ctxBody" class="ctx-group hidden">
+        <span class="ctx-title">Zones &amp; Gestes</span>
+        <button id="btnAddZoneMode" class="mini-btn" title="Clique sur l'image pour ajouter une nouvelle zone de mouvement">+ Zone</button>
+        <select id="selNewZoneType" class="ctx-select" title="Type de mouvement de la nouvelle zone">
+          <option value="breathe" selected>🫁 Respiration / Gonflement</option>
+          <option value="sway">✋ Balancement doux</option>
+          <option value="float">🌊 Flottement / Brise</option>
+          <option value="wave">🧣 Vague Tissu / Robe</option>
+          <option value="gesture">🖐️ Geste Articulé (Ancré)</option>
+          <option value="pulse">✨ Pulsation / Éclat</option>
+          <option value="twist">🌀 Rotation douce</option>
+          <option value="shimmer">💧 Miroitement / Fleurs</option>
+        </select>
+        <button id="btnAddHandMode" class="mini-btn" title="Place une main/membre articulé (clic poignet → clic doigts)">+ Main</button>
+        <label class="ctx-inline" style="cursor:pointer;" title="Figer temporairement l'aperçu pendant le placement">
+          <input type="checkbox" id="chkBodyFreeze" /> Figer
+        </label>
+        <span class="ctx-hint" id="bodyZoneHint">Glisse centre / rayon / flèche • Clic droit = supprimer zone ou main</span>
+        <button id="btnSaveBody" class="mini-btn primary-mini">Enregistrer</button>
+        <button id="btnExitTool4" class="mini-btn">Terminer</button>
+      </div>
+
+      <!-- Mask Brush Painter -->
+      <div id="ctxBrush" class="ctx-group hidden">
+        <span class="ctx-title">Pinceau Masques</span>
+        <select id="selBrushTarget" class="ctx-select">
+          <option value="char_hair" selected>Perso : Cheveux / Cape / Tissu (Cyan)</option>
+          <option value="char_breath">Perso : Respiration (Vert)</option>
+          <option value="char_gold">Perso : Or / Bijoux / Scintillements (Jaune)</option>
+          <option value="char_emissive">Perso : Émissif / Magie (Émeraude)</option>
+          <option value="bg_wind">Décor : Vent / Rideaux (Rouge)</option>
+          <option value="bg_sparkle">Décor : Scintillements / Eau (Or)</option>
+        </select>
+        <div class="ctx-seg">
+          <button id="btnBrushPaint" class="seg-btn active">Peindre</button>
+          <button id="btnBrushErase" class="seg-btn">Gommer</button>
+        </div>
+        <label class="ctx-inline">
+          Taille <input type="range" id="slBrushSize" min="6" max="90" step="1" value="28" />
+        </label>
+        <button id="btnSaveMask" class="mini-btn primary-mini">Sauvegarder</button>
+        <button id="btnExitTool2" class="mini-btn">Terminer</button>
+      </div>
+
+      <!-- Puppet Pins -->
+      <div id="ctxPins" class="ctx-group hidden">
+        <span class="ctx-title">Épingles Physique</span>
+        <span class="ctx-hint">Clic = ajouter • Glisser = pivot/pointe • Clic droit = supprimer</span>
+        <label class="ctx-inline">
+          Rayon <input type="range" id="slPinRadius" min="10" max="90" step="2" value="24" />
+        </label>
+        <button id="btnClearPins" class="mini-btn">Effacer</button>
+        <button id="btnSavePins" class="mini-btn primary-mini">Enregistrer</button>
+        <button id="btnExitTool3" class="mini-btn">Terminer</button>
+      </div>
+
+      <!-- 1-Click Surgical Layer Detacher (SAM 2.1) + Eraser/Restore Brush -->
+      <div id="ctxDetach" class="ctx-group hidden">
+        <span class="ctx-title">✂️ Calques</span>
+        <div class="ctx-seg">
+          <button id="btnDetachModeSelect" class="seg-btn active" title="Sélectionner un nouvel élément au clic (SAM 2.1)">🎯 Sélection</button>
+          <button id="btnDetachModeErase" class="seg-btn" title="Gommer les bords ou zones indésirables du calque sélectionné">🧽 Gomme</button>
+          <button id="btnDetachModeRestore" class="seg-btn" title="Restaurer / ajouter des pixels manquants au calque sélectionné">🖌️ Restaurer</button>
+        </div>
+        <span id="detachSelectControls" class="ctx-inline-group">
+          <select id="selDetachGran" class="ctx-select" title="Précision de découpe SAM 2.1">
+            <option value="part" selected>Précis (Partie)</option>
+            <option value="medium">Moyen</option>
+            <option value="full">Large</option>
+          </select>
+          <input type="text" id="inpDetachName" class="ctx-input" placeholder="Nom (ex: Épée, Ruban...)" />
+          <select id="selDetachMode" class="ctx-select" title="Type d'animation du calque détaché">
+            <option value="swing" selected>Balancement (Bras/Arme)</option>
+            <option value="ribbon">Vague (Ruban/Mèches)</option>
+            <option value="cape">Vent (Cape/Robe)</option>
+            <option value="float">Flottement Libre</option>
+            <option value="serpent">🐉 Serpent (Dragon/Liane)</option>
+            <option value="breathe_part">🫁 Respiration (Mâchoire/Aile)</option>
+          </select>
+          <select id="selDetachPlace" class="ctx-select" title="Position Z du calque">
+            <option value="front" selected>Devant le perso</option>
+            <option value="back">Derrière le perso</option>
+            <option value="bg_mid">🏔️ Plan Z Milieu (Décor)</option>
+          </select>
+          <button id="btnClearDetach" class="mini-btn">Effacer</button>
+          <button id="btnCommitDetach" class="mini-btn primary-mini" disabled>Détacher</button>
+        </span>
+        <span id="detachBrushControls" class="ctx-inline-group hidden">
+          <select id="selDetachTargetLayer" class="ctx-select" title="Calque détaché à retoucher"></select>
+          <label class="ctx-inline">
+            Taille <input type="range" id="slDetachBrush" min="8" max="110" step="1" value="30" />
+          </label>
+          <label class="ctx-inline" style="cursor:pointer;" title="Afficher le masque cyan du calque">
+            <input type="checkbox" id="chkDetachMaskOverlay" checked /> Masque
+          </label>
+          <button id="btnDetachUndo" class="mini-btn" title="Annuler le dernier coup de pinceau">↩️ Annuler</button>
+          <button id="btnDetachApplyMask" class="mini-btn primary-mini" title="Sauvegarder la retouche et reconstruire le personnage proprement">💾 Appliquer</button>
+        </span>
+        <span class="ctx-hint" id="detachHint">Clic G = sélectionner • Clic D = exclure • Glisser pivot</span>
+        <button id="btnExitTool5" class="mini-btn">Terminer</button>
+      </div>
+
+      <!-- AI Hair Flow & Multi-Strand Directional Brush -->
+      <div id="ctxHair" class="ctx-group hidden">
+        <span class="ctx-title">🌬️ Flux Cheveux</span>
+        <button id="btnHairAuto" class="mini-btn primary-mini" title="Analyse IA SAM 2.1 + orientation réelle de chaque mèche peinte">✨ Auto IA</button>
+        <div class="ctx-seg">
+          <button id="btnHairFlowMode" class="seg-btn active" title="Glisse de la racine vers la pointe d'une mèche">🖌️ Mèche</button>
+          <button id="btnHairSoftMode" class="seg-btn" title="Assouplir les pointes sans changer la direction">💨 Pointes</button>
+          <button id="btnHairFreezeMode" class="seg-btn" title="Figer / protéger (cornes, bandeau, visage, doigts)">🔒 Figer</button>
+        </div>
+        <label class="ctx-inline">
+          Taille <input type="range" id="slHairBrush" min="10" max="95" step="1" value="34" />
+        </label>
+        <label class="ctx-inline" style="cursor:pointer;">
+          <input type="checkbox" id="chkHairOverlay" checked /> Flux
+        </label>
+        <span class="ctx-hint" id="hairHint">Glisse racine → pointe pour peindre une mèche indépendante</span>
+        <button id="btnHairReset" class="mini-btn">Effacer</button>
+        <button id="btnExitTool6" class="mini-btn">Terminer</button>
+      </div>
+
+      <!-- WLOP v3.5: Articulated Multi-Segment Bone Chains Editor -->
+      <div id="ctxBones" class="ctx-group hidden">
+        <span class="ctx-title">🦴 Squelette</span>
+        <button id="btnBonesAuto" class="mini-btn primary-mini" title="Crée automatiquement des chaînes multi-os sur tes calques cheveux/voiles et le corps">✨ Auto</button>
+        <button id="btnAddBoneMode" class="mini-btn" title="Clique 2 à 5 points (racine → milieu → pointe) pour créer une chaîne articulée">+ Chaîne</button>
+        <select id="selNewBoneStyle" class="ctx-select" title="Comportement physique de la nouvelle chaîne">
+          <option value="silk" selected>🌬️ Cheveux / Mèche</option>
+          <option value="cloth">🧣 Robe / Cape / Voile</option>
+          <option value="limb">🦾 Bras / Jambe / Corps</option>
+          <option value="ribbon">🎀 Ruban / Queue</option>
+        </select>
+        <select id="selNewBoneTarget" class="ctx-select" title="Cible de la nouvelle chaîne d'os">
+          <option value="char">Personnage principal</option>
+        </select>
+        <label class="ctx-inline" style="cursor:pointer;">
+          <input type="checkbox" id="chkBonesFreeze" /> Figer
+        </label>
+        <span class="ctx-hint" id="bonesHint">Glisse nœuds/rayon • Shift+Clic os = +nœud • Clic D = supprimer</span>
+        <button id="btnSaveBones" class="mini-btn primary-mini">Enregistrer</button>
+        <button id="btnExitTool7" class="mini-btn">Terminer</button>
+      </div>
+
+      <!-- WLOP v3.5: Continuous Directional Background Flow & Water Painter -->
+      <div id="ctxBgFlow" class="ctx-group hidden">
+        <span class="ctx-title">🌊 Eau &amp; Flux</span>
+        <button id="btnBgFlowAutoWater" class="mini-btn primary-mini" title="Détecte automatiquement cascades, rivières et bassins">✨ Auto Eau</button>
+        <button id="btnBgFlowAutoClouds" class="mini-btn" title="Détecte le ciel / nuages / brume">☁️ Nuages</button>
+        <div class="ctx-seg">
+          <button id="btnBgFlowModeWater" class="seg-btn active" title="Eau calme, rivière, bassin (caustiques fines & reflets)">🌊 Eau</button>
+          <button id="btnBgFlowModeWaterfall" class="seg-btn" title="Cascade / rapides (courant vif & stries d'écume)">💦 Cascade</button>
+          <button id="btnBgFlowModeRipple" class="seg-btn" title="Clic ou glisser pour poser des ondes concentriques (pied, pierre, chute d'eau)">◎ Onde</button>
+          <button id="btnBgFlowModeCloud" class="seg-btn" title="Flux lisse (nuages, brume, fumée)">☁️ Brume</button>
+          <button id="btnBgFlowModeErase" class="seg-btn" title="Gommer le flux (rochers/herbes 100 % nets)">🧽 Gomme</button>
+        </div>
+        <label class="ctx-inline">
+          Taille <input type="range" id="slBgFlowBrush" min="16" max="180" step="2" value="64" />
+        </label>
+        <label class="ctx-inline" style="cursor:pointer;">
+          <input type="checkbox" id="chkBgFlowOverlay" checked /> Flux
+        </label>
+        <span class="ctx-hint" id="bgFlowHint">Glisse dans le sens du courant sur l'eau ou clique avec ◎ Onde</span>
+        <button id="btnBgFlowReset" class="mini-btn">Effacer</button>
+        <button id="btnBgFlowSave" class="mini-btn primary-mini">Sauvegarder</button>
+        <button id="btnExitTool8" class="mini-btn">Terminer</button>
+      </div>
+    </div>
+
+    <!-- Edge Collapse / Expand Handles for Independent Side Panels -->
+    <button id="btnToggleLeftPanel" class="panel-edge-toggle edge-left" title="Masquer / afficher le panneau gauche (Zones, Squelette, Calques)">◀</button>
+    <button id="btnToggleRightPanel" class="panel-edge-toggle edge-right" title="Masquer / afficher le panneau droit (Personnage / Décor & FX)">▶</button>
+
+    <!-- Left Panel: Presets & Automations -->
+    <aside id="leftPanel" class="panel left-panel glass">
+      <section class="panel-section">
+        <h3>Ambiances &amp; Expressions</h3>
+        <div class="preset-list">
+          <button class="preset-btn active" data-preset="sakura">Clair-Obscur <small>Sakura</small></button>
+          <button class="preset-btn" data-preset="temple">Temple Solaire <small>Cinéma</small></button>
+          <button class="preset-btn" data-preset="dreamy">Rêveuse <small>Mi-clos</small></button>
+          <button class="preset-btn" data-preset="wink">Clin d'œil <small>Malicieux</small></button>
+          <button class="preset-btn" data-preset="breeze">Brise &amp; Cape <small>Vent fort</small></button>
+          <button class="preset-btn" data-preset="emerald">Émeraude <small>Magique</small></button>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <h3>Automatismes</h3>
+        <label class="toggle-row">
+          <span>Clignement naturel</span>
+          <input type="checkbox" id="chkAutoBlink" checked />
+          <span class="switch"></span>
+        </label>
+        <label class="toggle-row">
+          <span>Regard vivant (micro-coups d'œil)</span>
+          <input type="checkbox" id="chkAliveGaze" checked />
+          <span class="switch"></span>
+        </label>
+        <label class="toggle-row">
+          <span>Suivi souris (regard &amp; 3D)</span>
+          <input type="checkbox" id="chkMouseTrack" checked />
+          <span class="switch"></span>
+        </label>
+        <label class="toggle-row">
+          <span>Dérive caméra cinéma</span>
+          <input type="checkbox" id="chkIdleDrift" checked />
+          <span class="switch"></span>
+        </label>
+        <label class="toggle-row">
+          <span>Simuler rythme audio</span>
+          <input type="checkbox" id="chkAudioDemo" />
+          <span class="switch"></span>
+        </label>
+      </section>
+
+      <section class="panel-section" id="boneChainsSection">
+        <div class="sec-head-row">
+          <h3>🦴 Chaînes d'Os</h3>
+          <button id="btnOpenBonesTool" class="mini-chip">+ Chaîne</button>
+        </div>
+        <div id="boneChainsList" class="detached-list">
+          <div class="detached-empty">Utilise « 🦴 Squelette » pour animer cheveux, capes, bras ou queue en chaînes articulées multi-os (qualité WLOP).</div>
+        </div>
+      </section>
+
+      <section class="panel-section" id="customZonesSection">
+        <div class="sec-head-row">
+          <h3>Zones Mouvement</h3>
+          <button id="btnOpenZonesTool" class="mini-chip">+ Zone</button>
+        </div>
+        <div id="customZonesList" class="detached-list">
+          <div class="detached-empty">Utilise « Zones Corps » → « + Ajouter Zone » pour animer des zones précises (respiration, gestes, flottement, pulsation, rotation).</div>
+        </div>
+      </section>
+
+      <section class="panel-section" id="detachedLayersSection">
+        <div class="sec-head-row">
+          <h3>Calques Détachés</h3>
+          <div style="display:flex;gap:4px;">
+            <button id="btnOpenPngImport" class="mini-chip" title="Importer un calque PNG (Nano Banana 3 / Photoshop)">+ PNG</button>
+            <button id="btnOpenDetachTool" class="mini-chip">+ Détacher</button>
+          </div>
+        </div>
+        <div id="detachedLayersList" class="detached-list">
+          <div class="detached-empty">Aucun calque détaché — utilise « ✂️ Calques » pour isoler une arme, un bras, un ruban ou une cape.</div>
+        </div>
+      </section>
+
+      <section class="panel-section quick-actions">
+        <button id="btnTriggerBlink" class="mini-btn">Cligner</button>
+        <button id="btnTriggerSigh" class="mini-btn">Soupir doux</button>
+        <button id="btnTriggerGust" class="mini-btn">Rafale vent</button>
+        <button id="btnReset" class="mini-btn">Réinitialiser</button>
+      </section>
+
+      <div class="hint-box">
+        <strong>Astuce :</strong> Teste <strong>Soupir doux</strong> ou ajuste <strong>Gonflement poitrine</strong> &amp; <strong>Geste main</strong> à droite. Glisse-dépose n'importe quelle image pour créer un nouveau rig IA.
+      </div>
+    </aside>
+
+    <!-- Right Panel: Separated Character vs Decor Controls -->
+    <aside id="rightPanel" class="panel right-panel glass">
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="char">Personnage</button>
+        <button class="tab-btn" data-tab="decor">Décor &amp; FX</button>
+      </div>
+
+      <!-- TAB 1: CHARACTER RIG -->
+      <div id="tabChar" class="tab-pane active">
+        <div class="slider-group">
+          <div class="group-title">Yeux, Regard &amp; Expressions</div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Paupière Gauche</span><output id="valBlinkL">0.00</output></div>
+            <input type="range" id="slBlinkL" min="0" max="1" step="0.01" value="0.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Paupière Droite</span><output id="valBlinkR">0.00</output></div>
+            <input type="range" id="slBlinkR" min="0" max="1" step="0.01" value="0.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Vitesse Clignement</span><output id="valBlinkSpeed">1.00</output></div>
+            <input type="range" id="slBlinkSpeed" min="0.4" max="1.8" step="0.05" value="1.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Regard X</span><output id="valGazeX">0.00</output></div>
+            <input type="range" id="slGazeX" min="-1" max="1" step="0.02" value="0.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Regard Y</span><output id="valGazeY">0.00</output></div>
+            <input type="range" id="slGazeY" min="-1" max="1" step="0.02" value="0.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Tête 3D (Gauche ↔ Droite)</span><output id="valHeadYaw">0.00</output></div>
+            <input type="range" id="slHeadYaw" min="-1" max="1" step="0.02" value="0.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Tête 3D (Haut ↔ Bas)</span><output id="valHeadPitch">0.00</output></div>
+            <input type="range" id="slHeadPitch" min="-1" max="1" step="0.02" value="0.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Inclinaison Tête (Roulis)</span><output id="valHeadTilt">0.00</output></div>
+            <input type="range" id="slHeadTilt" min="-1" max="1" step="0.02" value="0.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Sourire Neural (IA)</span><output id="valSmile">0.00</output></div>
+            <input type="range" id="slSmile" min="0" max="1" step="0.02" value="0.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Bouche / Soupir (IA)</span><output id="valMouthOpen">0.00</output></div>
+            <input type="range" id="slMouthOpen" min="0" max="1" step="0.02" value="0.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Sourcils (Intense ↔ Doux)</span><output id="valEyebrow">0.00</output></div>
+            <input type="range" id="slEyebrow" min="-1" max="1" step="0.02" value="0.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Rougeur Joues (Blush)</span><output id="valBlush">0.00</output></div>
+            <input type="range" id="slBlush" min="0" max="1.2" step="0.02" value="0.00" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Éclat Regard (Iris)</span><output id="valEyeGlow">0.30</output></div>
+            <input type="range" id="slEyeGlow" min="0" max="1.5" step="0.05" value="0.30" />
+          </div>
+        </div>
+
+        <div class="slider-group">
+          <div class="group-title">Respiration &amp; Poitrine (2.5D)</div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Amplitude Respiration</span><output id="valBreath">1.00</output></div>
+            <input type="range" id="slBreath" min="0" max="2" step="0.05" value="1.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Gonflement Poitrine</span><output id="valChestSwell">1.15</output></div>
+            <input type="range" id="slChestSwell" min="0" max="2.5" step="0.05" value="1.15" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Physique / Rebond Doux</span><output id="valChestPhysics">0.85</output></div>
+            <input type="range" id="slChestPhysics" min="0" max="2.2" step="0.05" value="0.85" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Rythme Respiratoire</span><output id="valBreathSpeed">1.00</output></div>
+            <input type="range" id="slBreathSpeed" min="0.4" max="2.2" step="0.05" value="1.0" />
+          </div>
+        </div>
+
+        <div class="slider-group">
+          <div class="group-title">Légers Gestes &amp; Physique</div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Geste Main &amp; Doigts</span><output id="valHandGesture">1.15</output></div>
+            <input type="range" id="slHandGesture" min="0" max="2.5" step="0.05" value="1.15" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Ondulation Corps / Épaules</span><output id="valBodySway">0.25</output></div>
+            <input type="range" id="slBodySway" min="0" max="2.0" step="0.05" value="0.25" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Cheveux &amp; Pendules</span><output id="valCharHair">0.90</output></div>
+            <input type="range" id="slCharHair" min="0" max="2.5" step="0.05" value="0.90" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Souplesse Brise Cheveux</span><output id="valHairFlowAmp">1.00</output></div>
+            <input type="range" id="slHairFlowAmp" min="0" max="2.5" step="0.05" value="1.00" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Rythme Brise Cheveux</span><output id="valHairFlowSpeed">0.90</output></div>
+            <input type="range" id="slHairFlowSpeed" min="0.3" max="2.5" step="0.05" value="0.90" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Décalage Naturel Mèches</span><output id="valHairTurbulence">0.65</output></div>
+            <input type="range" id="slHairTurbulence" min="0" max="2.0" step="0.05" value="0.65" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Éclat Soyeux (Lumière)</span><output id="valHairSheen">0.28</output></div>
+            <input type="range" id="slHairSheen" min="0" max="1.5" step="0.05" value="0.28" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Vent Cape &amp; Drapé</span><output id="valCapeWind">0.70</output></div>
+            <input type="range" id="slCapeWind" min="0" max="2.5" step="0.05" value="0.70" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Inertie Physics3 (Pendules S)</span><output id="valPhysics3">0.35</output></div>
+            <input type="range" id="slPhysics3" min="0" max="2.5" step="0.05" value="0.35" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Ombre Menton / Cou 3D</span><output id="valNeckShadow">0.00</output></div>
+            <input type="range" id="slNeckShadow" min="0" max="1.2" step="0.05" value="0.00" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Parallaxe Personnage</span><output id="valCharParallax">0.85</output></div>
+            <input type="range" id="slCharParallax" min="0" max="2" step="0.02" value="0.85" />
+          </div>
+        </div>
+
+        <div class="slider-group">
+          <div class="group-title">Lumière, Or &amp; Magie Perso</div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Rim Light (Contour doux)</span><output id="valRimLight">0.00</output></div>
+            <input type="range" id="slRimLight" min="0" max="2" step="0.05" value="0.00" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Lueur Accent / Bijoux</span><output id="valEmissive">0.85</output></div>
+            <input type="range" id="slEmissive" min="0" max="2.5" step="0.05" value="0.85" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Teinte Lueur Accent</span></div>
+            <select id="selAccentColor" class="modal-select">
+              <option value="gold" selected>Or Antique</option>
+              <option value="ice">Bleu Glace / Yeux</option>
+              <option value="ruby">Rubis / Cape</option>
+              <option value="emerald">Émeraude</option>
+              <option value="violet">Violet Mystique</option>
+            </select>
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Scintillement Or &amp; Métal</span><output id="valGold">1.00</output></div>
+            <input type="range" id="slGold" min="0" max="2" step="0.05" value="1.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>✨ Scintillements Diamant (WLOP)</span><output id="valSparkle">0.00</output></div>
+            <input type="range" id="slSparkle" min="0" max="2" step="0.05" value="0.00" />
+          </div>
+          <div class="slider-row" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
+            <div class="slider-label"><span>💡 Éclairage Ciné 3D (Normal Map)</span></div>
+            <select id="selLightPreset" class="modal-select">
+              <option value="none" selected>Original (Fidèle 100 %)</option>
+              <option value="golden">🌅 Heure Dorée (Ambre / Violet)</option>
+              <option value="moonlight">🌙 Clair de Lune (Argent / Indigo)</option>
+              <option value="cyber">⚡ Néon Ciné (Cyan / Magenta)</option>
+              <option value="candle">🕯️ Bougie / Chiaroscuro</option>
+              <option value="flashlight">🔦 Lampe Torche Interactive (Souris !)</option>
+            </select>
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Intensité Éclairage 3D</span><output id="valRelightAmp">0.65</output></div>
+            <input type="range" id="slRelightAmp" min="0" max="1.6" step="0.05" value="0.65" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Reflets Spéculaires</span><output id="valSpecAmp">0.45</output></div>
+            <input type="range" id="slSpecAmp" min="0" max="1.8" step="0.05" value="0.45" />
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: DECOR / BACKGROUND -->
+      <div id="tabDecor" class="tab-pane">
+        <div class="slider-group">
+          <div class="group-title">Décor &amp; Intégration Scène</div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Parallaxe Décor</span><output id="valBgParallax">0.72</output></div>
+            <input type="range" id="slBgParallax" min="0" max="2" step="0.02" value="0.72" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Séparation Perso / Fond</span><output id="valLayerSep">0.32</output></div>
+            <input type="range" id="slLayerSep" min="0" max="2" step="0.02" value="0.32" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Ombre de contact (Ancrage)</span><output id="valContactShadow">0.45</output></div>
+            <input type="range" id="slContactShadow" min="0" max="1.2" step="0.05" value="0.45" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Douceur Bords (Incrustation)</span><output id="valEdgeSoftness">0.80</output></div>
+            <input type="range" id="slEdgeSoftness" min="0" max="1.6" step="0.05" value="0.80" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Vent Décor (Rideaux/Eau)</span><output id="valBgWind">1.00</output></div>
+            <input type="range" id="slBgWind" min="0" max="2.5" step="0.05" value="1.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>🌊 Flux Continu (Eau/Nuages)</span><output id="valBgFlowAmp">0.85</output></div>
+            <input type="range" id="slBgFlowAmp" min="0" max="2.0" step="0.05" value="0.85" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Vitesse Flux Continu</span><output id="valBgFlowSpeed">0.80</output></div>
+            <input type="range" id="slBgFlowSpeed" min="0.2" max="2.5" step="0.05" value="0.80" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Ondulations &amp; Caustiques Eau</span><output id="valBgFlowRipples">0.70</output></div>
+            <input type="range" id="slBgFlowRipples" min="0" max="2.0" step="0.05" value="0.70" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Flou Arrière-plan (Lointain)</span><output id="valBgBlur">0.35</output></div>
+            <input type="range" id="slBgBlur" min="0" max="2" step="0.05" value="0.35" />
+          </div>
+        </div>
+
+        <div class="slider-group">
+          <div class="group-title">Atmosphère (Sandwich Arrière &amp; Avant)</div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Thème Atmosphère</span></div>
+            <select id="selFxTheme" class="modal-select">
+              <option value="sakura" selected>Clair-Obscur &amp; Pétales Sakura</option>
+              <option value="temple">Temple Solaire (Or &amp; Brume)</option>
+              <option value="embers">Braise &amp; Cendres</option>
+              <option value="mystic">Brume Mystique (Bleu-Argent)</option>
+              <option value="petals">Feuilles d'Or / Laurier</option>
+              <option value="emerald">Jardin Émeraude</option>
+            </select>
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Rayons de soleil</span><output id="valSunbeams">1.15</output></div>
+            <input type="range" id="slSunbeams" min="0" max="2" step="0.05" value="1.15" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Origine Rayons (Gauche ↔ Droite)</span><output id="valSunOriginX">0.08</output></div>
+            <input type="range" id="slSunOriginX" min="-0.25" max="1.25" step="0.02" value="0.08" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Brume &amp; Encens (Profondeur)</span><output id="valMist">0.85</output></div>
+            <input type="range" id="slMist" min="0" max="2" step="0.05" value="0.85" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Particules atmosphériques</span><output id="valDust">1.05</output></div>
+            <input type="range" id="slDust" min="0" max="2" step="0.05" value="1.05" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>🦋 Papillons lumineux (WLOP)</span><output id="valButterflies">0.00</output></div>
+            <input type="range" id="slButterflies" min="0" max="1.5" step="0.05" value="0.00" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>🔥 Braises &amp; Étincelles (WLOP)</span><output id="valEmbers">0.00</output></div>
+            <input type="range" id="slEmbers" min="0" max="1.5" step="0.05" value="0.00" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>🫧 Bulles &amp; Reflets Eau</span><output id="valBubbles">0.00</output></div>
+            <input type="range" id="slBubbles" min="0" max="1.5" step="0.05" value="0.00" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Luminosité Décor</span><output id="valBgExposure">1.00</output></div>
+            <input type="range" id="slBgExposure" min="0.5" max="1.4" step="0.02" value="1.0" />
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- v5.0 Bottom Workbench Inspection Dock -->
+    <div id="workbenchDock" class="workbench-dock glass">
+      <button type="button" id="btnExploded3D" class="wb-btn" title="Vue éclatée 3D de tous les calques (glisse pour pivoter)">🧊 Vue 3D</button>
+      <button type="button" id="btnWireframe" class="wb-btn" title="Superposer le maillage triangulaire ArtMesh 32×20 et les os">🕸️ Maillage</button>
+      <button type="button" id="btnCompareSplit" class="wb-btn" title="Curseur de comparaison pixel-à-pixel avec l'image d'origine">◫ Avant/Après</button>
+      <button type="button" id="btnAudit" class="wb-btn wb-audit" title="Audit automatique 0-100 de la propreté des calques et cartes 3D">🩺 Audit</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="physics_tracker.js"></script>
+  <script src="app.js"></script>
+  <script src="kane_integration.js"></script>
+</body>
+</html>
