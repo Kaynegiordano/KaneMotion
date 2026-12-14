@@ -177,7 +177,7 @@ def main():
     tk.Label(
         frame,
         text="Fermer cette fenetre arrete proprement KaneMotion.",
-        font=("Segoe UI", 8.5),
+        font=("Segoe UI", 9),
         fg="#6e7c91",
         bg="#11161f",
     ).pack(anchor="w", pady=(0, 14))
@@ -231,4 +231,27 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        import traceback
+        tb = traceback.format_exc()
+        log_path = os.path.join(APP_ROOT, "launcher_error.log")
+        try:
+            with open(log_path, "w", encoding="utf-8") as f:
+                f.write(tb)
+        except Exception:
+            pass
+        try:
+            import tkinter as tk
+            from tkinter import messagebox
+            r = tk.Tk()
+            r.withdraw()
+            messagebox.showerror(
+                f"{APP_NAME} — Erreur au démarrage",
+                f"Impossible de démarrer {APP_NAME}.\n\n{tb[-900:]}\n\nJournal : {log_path}",
+            )
+            r.destroy()
+        except Exception:
+            print(tb, file=sys.stderr)
+        sys.exit(1)
