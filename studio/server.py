@@ -1,12 +1,12 @@
 """
-Live 2D Wallpaper Studio v2 — Local Flask Server
+KaneMotion (Wallpaper Animation Studio) — Local Flask Server
 Handles:
   - Serving the WebGL Studio & current project assets (no-cache)
-  - Drag & Drop image upload -> RTX AI Pipeline (Grounding-DINO + SAM 2.1 + ViTMatte + Depth-Anything-V2)
+  - Drag & Drop image upload -> Local GPU/CPU AI Pipeline (Grounding-DINO + SAM 2.1 + ViTMatte + Depth-Anything-V2 + LivePortrait)
   - Live progress polling (/api/status)
   - Saving calibrated eye rig & puppet pins (/api/rig)
   - Saving painted mask layers from the integrated Mask Brush (/api/mask/<layer>)
-  - 1-Click Wallpaper Engine Export (/api/export)
+  - 1-Click Wallpaper Engine, Video & PSD Export
 """
 
 import argparse
@@ -193,7 +193,7 @@ def _json_api_errors(err):
         if code == 413:
             msg = "Fichier trop volumineux (>250 Mo)."
         elif code == 404:
-            msg = f"Route API introuvable ({request.path}). Redémarre Lancer_Live2D_Studio.bat si tu viens de mettre à jour."
+            msg = f"Route API introuvable ({request.path}). Redémarre KaneMotion si tu viens de mettre à jour."
         return _no_cache(jsonify({"error": msg})), code
     return str(err), code
 
@@ -392,7 +392,7 @@ def api_reset_project():
         }))
 
     if not _has_live2d_assets(pdir):
-        return jsonify({"error": "Aucun projet Live2D actif à réinitialiser."}), 400
+        return jsonify({"error": "Aucun projet actif à réinitialiser."}), 400
 
     # 1. Save automatic 1-click undo snapshot before wiping
     os.makedirs(backup_dir, exist_ok=True)
@@ -884,7 +884,7 @@ def api_hair_reset():
 
 
 # =========================================================================
-# WLOP v3.0: CONTINUOUS DIRECTIONAL BG FLOW MAP & ARTICULATED BONE CHAINS
+# CONTINUOUS DIRECTIONAL BG FLOW MAP & ARTICULATED BONE CHAINS
 # =========================================================================
 @app.route("/api/bg-flow/auto", methods=["POST"])
 def api_bg_flow_auto():
@@ -930,7 +930,7 @@ def api_bones_auto():
 @app.route("/api/export", methods=["POST"])
 def api_export_wallpaper_engine():
     payload = request.get_json(silent=True) or {}
-    title = str(payload.get("title", "Live2D Wallpaper Export")).strip() or "Live2D Wallpaper Export"
+    title = str(payload.get("title", "KaneMotion Wallpaper")).strip() or "KaneMotion Wallpaper"
     settings = payload.get("settings", {})
 
     safe_name = re.sub(r"[^A-Za-z0-9_\-]+", "_", title).strip("_") or "Wallpaper_Export"
@@ -964,7 +964,7 @@ def api_export_wallpaper_engine():
     # Generate official Wallpaper Engine project.json
     we_manifest = {
         "contentrating": "Everyone",
-        "description": f"{title} — Créé avec Live 2D Wallpaper Studio (Séparation IA Perso/Décor + Rig Yeux Live2D).",
+        "description": f"{title} — Créé avec KaneMotion (Wallpaper Animation Studio : Séparation IA Perso/Décor + Visage Animé).",
         "file": "index.html",
         "general": {
             "properties": {
@@ -1032,7 +1032,7 @@ def api_rebuild_normals():
 @app.route("/api/export-psd", methods=["POST"])
 def api_export_psd():
     payload = request.get_json(silent=True) or {}
-    title = str(payload.get("title", "Live2D_Layers")).strip() or "Live2D_Layers"
+    title = str(payload.get("title", "KaneMotion_Layers")).strip() or "KaneMotion_Layers"
     try:
         import psd_exporter
         res = psd_exporter.export_project_psd(active_project_dir(), EXPORTS_DIR, title=title)
@@ -1046,7 +1046,7 @@ def api_export_psd():
 @app.route("/api/export-scene", methods=["POST"])
 def api_export_we_scene():
     payload = request.get_json(silent=True) or {}
-    title = str(payload.get("title", "Live2D Scene")).strip() or "Live2D Scene"
+    title = str(payload.get("title", "KaneMotion Scene")).strip() or "KaneMotion Scene"
     settings = payload.get("settings", {})
     install_to_we = bool(payload.get("installToWe", True))
     target_res = str(payload.get("targetRes", "auto")).strip() or "auto"
@@ -1132,7 +1132,7 @@ CODEC_SPECS = {
 @app.route("/api/video/start", methods=["POST"])
 def api_video_start():
     payload = request.get_json(silent=True) or {}
-    title = str(payload.get("title", "Live2D_Loop")).strip() or "Live2D_Loop"
+    title = str(payload.get("title", "KaneMotion_Loop")).strip() or "KaneMotion_Loop"
     width = int(payload.get("width", 1920)) & ~1
     height = int(payload.get("height", 1080)) & ~1
     fps = int(payload.get("fps", 60))
@@ -1142,7 +1142,7 @@ def api_video_start():
     spec = CODEC_SPECS.get(codec, CODEC_SPECS["mp4_h264"])
     codec_args = spec["args"].get(quality, spec["args"]["high"])
 
-    safe_name = re.sub(r"[^A-Za-z0-9_\-]+", "_", title).strip("_") or "Live2D_Loop"
+    safe_name = re.sub(r"[^A-Za-z0-9_\-]+", "_", title).strip("_") or "KaneMotion_Loop"
     stamp = time.strftime("%Y%m%d_%H%M%S")
     filename = f"{safe_name}_{width}x{height}_{fps}fps_{stamp}{spec['ext']}"
     vid_dir = os.path.join(active_project_dir(), "a poster video")
@@ -1246,7 +1246,7 @@ def api_video_cancel(job_id):
 
 
 def _start_pipeline_job(target_dir: str, src_path: str, use_forge_inpaint: bool = False, cleanup_src: bool = True):
-    """Lance le pipeline unifié RTX Live2D (SAM 3 + WD14/YOLO + ViTMatte + LaMa/Forge + Depth + LivePortrait) en arrière-plan."""
+    """Lance le pipeline IA KaneMotion (Grounding-DINO + SAM 2.1 + ViTMatte + Big-LaMa + Depth + LivePortrait) en arrière-plan."""
     def run_job():
         job_state["running"] = True
         job_state["error"] = None
@@ -1296,7 +1296,7 @@ def _start_pipeline_job(target_dir: str, src_path: str, use_forge_inpaint: bool 
 
 
 # =========================================================================
-# MULTI-PROJETS & INTÉGRATION NATIVE KANEAPP (Port 8780)
+# MULTI-PROJETS & ROUTES ÉDITEUR EXTERNE OPTIONNEL
 # =========================================================================
 @app.route("/api/projets", methods=["GET"])
 def api_list_projets():
@@ -1508,7 +1508,7 @@ def api_forge_inpaint_bg():
             shutil.copy2(bg_p, os.path.join(pdir, "background_orig.png"))
         refined, ok = pipeline.refine_background_with_forge(rgb, bg_rgb, alpha, force=force)
         if not ok:
-            return jsonify({"error": "Studio IA (Forge) indisponible ou non démarré. Démarrez Studio IA dans KaneApp."}), 503
+            return jsonify({"error": "Service de diffusion locale indisponible."}), 503
         Image.fromarray(refined, "RGB").save(bg_p)
         try:
             normal_audit.generate_normal_maps(pdir)
@@ -1526,7 +1526,7 @@ def api_forge_inpaint_bg():
 def api_export_puppet_scene():
     """Export Scène Native Wallpaper Engine Puppet Warp (.mdl) via squelette DWPose & marionnettes d'Animation 4.3."""
     payload = request.get_json(silent=True) or {}
-    title = str(payload.get("title", active_slug() or "Live2D Puppet")).strip() or "Live2D Puppet"
+    title = str(payload.get("title", active_slug() or "KaneMotion Scene")).strip() or "KaneMotion Scene"
     install_to_we = bool(payload.get("installToWe", True))
     try:
         import puppet_bridge
@@ -1558,7 +1558,7 @@ def api_export_psd_kaneapp():
 
 @app.route("/api/reload-psd-kaneapp", methods=["POST"])
 def api_reload_psd_kaneapp():
-    """Recharge calques.psd modifié dans KaneApp Retouche vers le projet Live2D actif."""
+    """Recharge calques.psd modifié depuis un éditeur externe vers le projet actif."""
     pdir = active_project_dir()
     psd_path = os.path.join(pdir, "calques.psd")
     if not os.path.isfile(psd_path):

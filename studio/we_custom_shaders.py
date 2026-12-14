@@ -1,6 +1,6 @@
 """
 Native Wallpaper Engine Custom Effects ("live2d_bg" & "live2d_char")
-Exact 1:1 port of Live 2D Wallpaper Studio's WebGL shaders into Wallpaper Engine's
+Exact 1:1 port of KaneMotion's WebGL shaders into Wallpaper Engine's
 native GLSL/HLSL effect format so exported `"type": "scene"` projects render
 IDENTICALLY to the Studio while remaining 100% editable inside Wallpaper Engine Editor!
 
@@ -51,7 +51,7 @@ def _build_bone_chains_hlsl(chains: list, amp_uniform: str, px_var: str = "bcPx"
         return "\t// (Aucune chaine d'os sur ce calque)"
 
     lines = [
-        "\t{ // WLOP v3.5 Dual-Weight Tapered Capsule Bone Chains",
+        "\t{ // Dual-Weight Tapered Capsule Bone Chains",
         "\t\tvec2 bcDisp = vec2(0.0, 0.0);",
         "\t\tfloat bcW = 0.0;",
         "\t\tfloat bcMaxEnv = 0.0;",
@@ -285,7 +285,7 @@ void main() {{
 	vec2 cuv = clamp(uv, vec2(0.001, 0.001), vec2(0.999, 0.999));
 	vec3 color = texSample2D(g_Texture0, cuv).rgb;
 
-	// 2b. WLOP v3.5: 4-Surface Continuous Flow & Realistic Water Engine
+	// 2b. 4-Surface Continuous Flow & Realistic Water Engine
 	vec4 bf = texSample2D(g_Texture3, toTexUv(cuv, g_Texture3Resolution));
 	float flowStr = bf.b * HAS_BG_FLOW;
 	float isWater = smoothstep(0.42, 0.52, bf.a);
@@ -410,7 +410,7 @@ void main() {{
 		color += g_SunTint * lightMask * g_Sunbeams * 0.07;
 	}}
 
-	// 4b. WLOP v3.0 Diamond Starlight Glints on Water & Painted Decor Sparkles
+	// 4b. Diamond Starlight Glints on Water & Painted Decor Sparkles
 	if (g_Sparkle > 0.005) {{
 		color += evalBgDiamondSparkle(cuv);
 	}}
@@ -592,7 +592,7 @@ uniform float g_BoneChainsAmp; // {{"material":"bonechainsamp","label":"Squelett
 uniform float g_BlinkSpeed;    // {{"material":"blinkspeed","label":"Vitesse Clignement","default":{char_vals['blinkspeed']},"range":[0.35, 2.0]}}
 uniform float g_EyeGlow;       // {{"material":"eyeglow","label":"Eclat Vivant Yeux","default":{char_vals['eyeglow']},"range":[0.0, 1.5]}}
 uniform float g_Gold;          // {{"material":"gold","label":"Scintillement Or/Reflets","default":{char_vals['gold']},"range":[0.0, 2.0]}}
-uniform float g_Sparkle;       // {{"material":"sparkle","label":"Scintillements Diamant (WLOP)","default":{char_vals.get('sparkle', 0.55)},"range":[0.0, 2.0]}}
+uniform float g_Sparkle;       // {{"material":"sparkle","label":"Scintillements Diamant","default":{char_vals.get('sparkle', 0.55)},"range":[0.0, 2.0]}}
 uniform float g_Emissive;      // {{"material":"emissive","label":"Lueur Magique","default":{char_vals['emissive']},"range":[0.0, 2.0]}}
 uniform float g_EdgeSoftness;  // {{"material":"edgesoftness","label":"Adoucissement Bords","default":{char_vals['edgesoftness']},"range":[0.0, 1.0]}}
 uniform float g_ContactShadow; // {{"material":"contactshadow","label":"Ombre de Contact","default":{char_vals['contactshadow']},"range":[0.0, 1.0]}}
@@ -602,7 +602,7 @@ uniform float g_SpecAmp;       // {{"material":"specamp","label":"Reflets Specul
 uniform vec3 g_KeyColor;       // {{"material":"keycolor","label":"Couleur Lumiere Principale","default":"{char_vals.get('keycolor', '1.000 0.780 0.460')}","type":"color"}}
 uniform vec3 g_FillColor;      // {{"material":"fillcolor","label":"Couleur Ombre / Ambiance","default":"{char_vals.get('fillcolor', '0.460 0.520 0.850')}","type":"color"}}
 
-// Compile-time baked Rig Geometry from Live 2D Wallpaper Studio (guaranteed 100% pixel-exact!)
+// Compile-time baked Rig Geometry from KaneMotion (guaranteed 100% pixel-exact!)
 #define IMG_SIZE     vec2({float(W):.1f}, {float(H):.1f})
 #define HEAD_PIVOT   vec3({hp[0]:.2f}, {hp[1]:.2f}, {hp[2]:.2f})
 #define CHEST_PIVOT  vec3({cp[0]:.2f}, {cp[1]:.2f}, {cp[2]:.2f})
@@ -976,7 +976,7 @@ void main() {{
 	float customZoneShade = 0.0;
 {custom_zones_glsl}
 
-	// 6c. WLOP v3.0 Articulated Multi-Segment Bone Chains (1:1 synced with Studio Squelette!)
+	// 6c. Articulated Multi-Segment Bone Chains (1:1 synced with Studio Squelette!)
 	vec2 bcPx = uv * IMG_SIZE;
 {char_bones_glsl}
 	uv = bcPx / IMG_SIZE;
@@ -1059,7 +1059,7 @@ void main() {{
 			color += glowHue * (emissiveMask * 0.18 + halo * 0.12) * g_Emissive * pulse;
 		}}
 
-		// 10b. WLOP v3.0 Diamond Starlight Glints on Jewelry, Scales & Highlights
+		// 10b. Diamond Starlight Glints on Jewelry, Scales & Highlights
 		if (g_Sparkle > 0.005) {{
 			color += evalCharDiamondSparkle(cuv);
 		}}
@@ -1103,14 +1103,14 @@ def write_custom_we_effects(dest_dir: str, W: int, H: int, bg_vals: dict, char_v
     specs = [
         (
             "live2d_bg",
-            "Live2D Decor Shader (Studio)",
-            "Parallaxe 3D, brume/vent, flou lointain et faisceau directionnel fideles a Live 2D Wallpaper Studio.",
+            "KaneMotion — Decor Shader",
+            "Parallaxe 3D, brume/vent, flou lointain et faisceau directionnel fideles a KaneMotion.",
             LIVE2D_BG_VERT,
             bg_frag,
         ),
         (
             "live2d_char",
-            "Live2D Personnage + Yeux IA (Studio)",
+            "KaneMotion — Personnage & Visage IA",
             "Respiration, poitrine, doigts/mains articules, cheveux proteges et clignements LivePortrait 4 etapes.",
             LIVE2D_CHAR_VERT,
             char_frag,
@@ -1255,7 +1255,7 @@ void main() {{
 	float breathPhase = 0.5 + 0.5 * (bRaw * 0.88 + sin(g_Time * 2.90 * g_BreathSpd - 0.6) * 0.12);
 	float resScale = max(IMG_SIZE.x, IMG_SIZE.y) / 1920.0;
 
-	// Spine/Zipzi hierarchical parent coupling (exact same sign as live2d_char!)
+	// Hierarchical parent coupling (exact same sign as live2d_char!)
 	float tSway = g_Time * 0.56;
 	vec2 parentOff = vec2(
 		(sin(tSway) * 0.80 + sin(tSway * 2.0 - 0.5) * 0.20) * 2.25 * resScale * PARENT_SWAY,
@@ -1371,7 +1371,7 @@ def write_detached_layer_we_effect(
     effect_json = {
         "version": 1,
         "replacementkey": eff_name,
-        "name": f"Live2D Calque : {title}",
+        "name": f"KaneMotion — Calque : {title}",
         "description": "Animation independante du calque detache (Chaines d'Os, Balancement, Ruban, Cape ou Flottement).",
         "group": "animate",
         "passes": [{"material": f"materials/effects/{eff_name}.json"}],

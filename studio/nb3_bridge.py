@@ -1,5 +1,5 @@
 """
-Nano Banana 3 Bridge for Live 2D Wallpaper Studio (nb3_bridge.py)
+Multi-Layer AI Prompt & Image Bridge for KaneMotion (nb3_bridge.py)
 Provides:
   1. Calibrated, pixel-registered Nano Banana 3 prompts (ready to copy-paste into the Gemini app
      with zero API cost!).
@@ -65,7 +65,7 @@ def build_nb3_prompt(
     ar = _aspect_ratio_str(width, height)
 
     align_rule = (
-        f"CRITICAL LIVE2D LAYER REGISTRATION RULES (DO NOT VIOLATE):\n"
+        f"CRITICAL MULTI-LAYER REGISTRATION RULES (DO NOT VIOLATE):\n"
         f"1. EXACT CANVAS LOCK: Preserve the exact {ar} aspect ratio ({width}x{height}), exact framing, exact zoom, and exact pixel coordinates of every kept pixel.\n"
         f"2. ZERO RESTYLE: Do NOT redraw, beautify, sharpen, shift, crop, zoom, re-light, or alter the face, colors, or painterly brushwork of the original illustration.\n"
         f"3. SINGLE FULL-CANVAS IMAGE: Output ONLY ONE single full-frame image (NO grid, NO collage, NO side-by-side, NO text, NO frame)."
@@ -102,7 +102,7 @@ def build_nb3_prompt(
     if task == "body_under":
         return (
             f"{align_rule}\n{bg_rule}\n\n"
-            "LAYER ROLE: CLEAN UNDER-BODY LAYER (LIVE2D OCCLUSION FILL)\n"
+            "LAYER ROLE: CLEAN UNDER-BODY LAYER (OCCLUSION FILL)\n"
             f"- KEEP 100% UNCHANGED: The main character (face, eyes, hair, torso, clothes) in exact pixel coordinates.\n"
             f"- REMOVE COMPLETELY: The entire background (replace with {key_name}) AND remove ONLY the overlapping foreground element « {elem} ».\n"
             f"- INPAINT UNDERNEATH: Seamlessly paint/reconstruct the hidden skin, neck, face, hair, or clothing that lies directly underneath « {elem} » in the exact original brushwork and lighting, so when « {elem} » animates on a separate layer on top, ZERO gap or ghost ever appears."
@@ -122,7 +122,7 @@ def build_nb3_prompt(
             "LAYER ROLE: BACK HAIR LAYER (BEHIND NECK & SHOULDERS)\n"
             "- KEEP 100% UNCHANGED: ONLY the hair located BEHIND the head, neck, shoulders, and torso (including long braids, back curls, or hair tails) in exact pixel coordinates.\n"
             f"- REMOVE COMPLETELY: The background, face, eyes, ears, skin, neck, shoulders, clothes, front bangs, and foreground jewelry — replace with {key_name}.\n"
-            "- CRITICAL LIVE2D INPAINT: Extend and seamlessly fill in the missing back-hair sheet slightly behind where the neck and shoulders covered it (matching exact hair color, flow, and shadow), so swaying the back hair never reveals an empty gap."
+            "- CRITICAL OCCLUSION INPAINT: Extend and seamlessly fill in the missing back-hair sheet slightly behind where the neck and shoulders covered it (matching exact hair color, flow, and shadow), so swaying the back hair never reveals an empty gap."
         )
 
     if task == "front_hair":
@@ -174,11 +174,11 @@ def build_nb3_prompt(
             f"- REMOVE COMPLETELY: Everything else in the image — replace cleanly with {key_name}."
         )
 
-    # full_pack — DEFAULT MASTER PROMPT FOR MAXIMUM CLEAN LIVE2D / ZIPZI MULTI-LAYER DECOMPOSITION + PSD!
+    # full_pack — DEFAULT MASTER PROMPT FOR CLEAN MULTI-LAYER DECOMPOSITION + PSD!
     return (
         f"{align_rule}\n"
         f"{bg_rule}\n\n"
-        "MASTER TASK — FULL LIVE2D / WALLPAPER ENGINE MULTI-LAYER DECOMPOSITION (MAXIMUM CLEAN SEPARATION):\n"
+        "MASTER TASK — FULL MULTI-LAYER ILLUSTRATION DECOMPOSITION (MAXIMUM CLEAN SEPARATION):\n"
         "Decompose this illustration into the MAXIMUM number of clean, pixel-registered, full-canvas animation layers, "
         "strictly ordered BACK-TO-FRONT so every single moving part can animate independently with ZERO stretching and ZERO holes:\n\n"
         "1. [01_background_clean] : Complete background environment ONLY (sky, clouds, water, scenery, bokeh) with the character, "
@@ -198,7 +198,7 @@ def build_nb3_prompt(
         "OUTPUT FORMAT (CRITICAL):\n"
         "- Every layer MUST be its OWN separate full-canvas image at the EXACT same framing and aspect ratio (NEVER merge layers into a 2x2 grid or collage!).\n"
         "- If your environment supports exporting a real multi-layer .PSD file with these exact transparent RGBA layers named 01..07, generate and provide the downloadable .PSD directly; "
-        "otherwise generate each full-canvas layer image cleanly one by one in order (01 → 07) so I can drop them straight into Live 2D Wallpaper Studio to auto-build the .PSD!"
+        "otherwise generate each full-canvas layer image cleanly one by one in order (01 → 07) so I can drop them straight into KaneMotion to auto-build the .PSD!"
     )
 
 

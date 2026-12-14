@@ -1,8 +1,8 @@
 """
 Standards-Compliant Multi-Layer RGBA .PSD Exporter (psd_exporter.py)
-Exports the active Live 2D Wallpaper Studio project (Background, Z-Mid, Back, Character, Front layers)
+Exports the active KaneMotion project (Background, Z-Mid, Back, Character, Front layers)
 as a clean Adobe Photoshop .PSD (8-bit RGB+Alpha, PackBits RLE, Unicode layer names, tight layer bounds)
-ready to open directly in Zipzi 2D, Live2D Cubism, Photoshop, or Krita!
+ready to open directly in Photoshop, Krita, Photopea, or GIMP!
 """
 
 import json
@@ -78,13 +78,13 @@ def _pascal_name_padded4(name: str) -> bytes:
 
 
 def _luni_block(name: str) -> bytes:
-    """Adobe 'luni' Unicode layer name tagged block so accents render cleanly in Zipzi 2D / Photoshop / Krita."""
+    """Adobe 'luni' Unicode layer name tagged block so accents render cleanly in Photoshop / Krita / Photopea."""
     utf16 = name.encode("utf-16-be")
     char_count = len(name)
     body = struct.pack(">I", char_count) + utf16
     if len(body) % 2:
         body += b"\x00"
-    # Pad to 4-byte boundary for strict Photoshop/Zipzi readers
+    # Pad to 4-byte boundary for strict PSD readers
     while len(body) % 4:
         body += b"\x00"
     return b"8BIMluni" + struct.pack(">I", len(body)) + body
@@ -192,7 +192,7 @@ def write_multilayer_psd(layers: list[dict], out_path: str, width: int, height: 
         f.write(merged_section)
 
 
-def export_project_psd(project_dir: str, exports_dir: str, title: str = "Live2D_Layers") -> dict:
+def export_project_psd(project_dir: str, exports_dir: str, title: str = "KaneMotion_Layers") -> dict:
     """
     Bundle the active Studio project into a clean multi-layer .PSD ordered bottom-to-top:
       1. Background (full canvas)
@@ -259,7 +259,7 @@ def export_project_psd(project_dir: str, exports_dir: str, title: str = "Live2D_
         *_load_extra("front"),
     ]
 
-    safe_name = re.sub(r"[^A-Za-z0-9_\-]+", "_", title).strip("_") or "Live2D_Layers"
+    safe_name = re.sub(r"[^A-Za-z0-9_\-]+", "_", title).strip("_") or "KaneMotion_Layers"
     stamp = time.strftime("%Y%m%d_%H%M%S")
     fname = f"{safe_name}_{stamp}.psd"
     out_path = os.path.join(exports_dir, fname)
@@ -332,7 +332,7 @@ def _decode_channel_bytes(raw: bytes, bw: int, bh: int) -> np.ndarray:
 def read_multilayer_psd(psd_bytes: bytes) -> tuple[int, int, list[dict]]:
     """
     Parse an 8-bit RGB/RGBA multi-layer Adobe .PSD binary into bottom-to-top full-canvas RGBA layers.
-    Supports Photoshop, Krita, GIMP, Zipzi 2D, and Live 2D Wallpaper Studio PSD exports!
+    Supports Photoshop, Krita, GIMP, Photopea, and KaneMotion PSD exports!
     """
     if len(psd_bytes) < 34 or psd_bytes[:4] != b"8BPS":
         raise ValueError("Fichier invalide : signature Adobe PSD ('8BPS') introuvable.")
@@ -563,7 +563,7 @@ def _split_disconnected_components(rgba: np.ndarray, base_name: str, min_area_fr
 
 def import_psd_into_project(project_dir: str, psd_bytes: bytes) -> dict:
     """
-    Import a full multi-layer .PSD directly into Live 2D Wallpaper Studio!
+    Import a full multi-layer .PSD directly into KaneMotion!
     - Automatically maps Background, Main Character, and every Z-Mid / Back / Front layer in exact Z-order.
     - Auto-splits widely-separated props (e.g. candelabra + book + anklets) into independent layers!
     - Sets subtle, tasteful animation defaults, locks hair pivots to the scalp, clears stale pins/bones,

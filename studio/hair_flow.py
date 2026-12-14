@@ -435,7 +435,7 @@ def _compute_strand_phases(
 ):
     """
     Assign independent, strand-coherent phase offsets (0..1) so adjacent hair locks
-    undulate out of phase like real separated Live2D hair strands — while staying
+    undulate out of phase like naturally separated hair strands — while staying
     100% coherent from root to tip along each individual lock!
     """
     H, W = hair_mask.shape

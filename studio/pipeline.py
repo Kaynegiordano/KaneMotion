@@ -35,7 +35,7 @@ _MODELS = {}
 
 
 def release_all_models():
-    """Libère tous les modèles IA du cache mémoire/VRAM (hygiène GPU KaneApp)."""
+    """Libère tous les modèles IA du cache mémoire/VRAM (hygiène VRAM GPU)."""
     _release_model(*list(_MODELS.keys()))
     try:
         import liveportrait_engine

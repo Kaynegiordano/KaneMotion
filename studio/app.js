@@ -129,12 +129,12 @@
     const ct = (res.headers.get("content-type") || "").toLowerCase();
     const txt = await res.text();
     if (!ct.includes("application/json")) {
-      throw new Error("Serveur pas à jour — ferme et relance Lancer_Live2D_Studio.bat puis fais Ctrl+F5 !");
+      throw new Error("Serveur pas à jour — ferme et relance KaneMotion puis fais Ctrl+F5 !");
     }
     try {
       return JSON.parse(txt);
     } catch (_) {
-      throw new Error("Réponse serveur invalide — relance Lancer_Live2D_Studio.bat puis Ctrl+F5.");
+      throw new Error("Réponse serveur invalide — relance KaneMotion puis Ctrl+F5.");
     }
   }
 
@@ -581,7 +581,7 @@
       vec2 cuv = clamp(uv, 0.001, 0.999);
       vec3 color = texture2D(uBg, cuv).rgb;
 
-      // WLOP v3.5: 4-Surface Continuous Flow & Realistic Water Engine
+      // 4-Surface Continuous Flow & Realistic Water Engine
       // Alpha encodes surface: <0.47 Clouds/Mist | 0.47..0.76 Calm Water | 0.76..0.91 Waterfall | >=0.91 Concentric Ripples
       vec4 bf = texture2D(uBgFlow, cuv);
       float flowStr = bf.b * uHasBgFlow;
@@ -757,7 +757,7 @@
         color += uSunTint * lightMask * uSunbeams * 0.07;
       }
 
-      // WLOP Diamond Starlight Glints on Water Reflections & Painted BG Sparkles
+      // Diamond Starlight Glints on Water Reflections & Painted BG Sparkles
       if (uSparkle > 0.005 && uViewMode != 2) {
         color += evalBgDiamondSparkle(cuv, isWater, flowStr, m.b, uLoopPhase * 6.2831853);
       }
@@ -903,7 +903,7 @@
     uniform vec4 uCustomZonesB[12]; // amp, speed, angleRad, phase
     uniform vec4 uCustomZonesC[12]; // stretch, softness, 0, 0
 
-    // WLOP v3.5: Articulated Multi-Segment Bone Chains (Dual-Weight Capsule Inverse LBS, up to 16 segments)
+    // Articulated Multi-Segment Bone Chains (Dual-Weight Capsule Inverse LBS, up to 16 segments)
     uniform int uBoneCount;
     uniform vec4 uBoneSegA[16];     // restAx, restAy, restBx, restBy (px)
     uniform vec4 uBoneSegB[16];     // defAx, defAy, cosInv, sinInv
@@ -1217,7 +1217,7 @@
       return rotShift + fingerShift;
     }
 
-    // WLOP v3.5: Dual-Weight Tapered Capsule Inverse LBS (C1 smooth joints, welded root, ZERO tearing!)
+    // Dual-Weight Tapered Capsule Inverse LBS (C1 smooth joints, welded root, ZERO tearing!)
     vec2 applyBoneChainsChar(vec2 pPx) {
       if (uBoneCount <= 0) return pPx;
       vec2 dispSum = vec2(0.0);
@@ -1266,7 +1266,7 @@
       return pPx;
     }
 
-    // WLOP v3.0: Crisp 4-Point Diamond Starlight Glints on Jewelry, Scales & Specular Highlights
+    // Crisp 4-Point Diamond Starlight Glints on Jewelry, Scales & Specular Highlights
     vec3 evalCharDiamondSparkle(vec2 cuv, float theta) {
       if (uSparkle <= 0.005) return vec3(0.0);
       float sc = max(uImageSize.x, uImageSize.y) / 1920.0;
@@ -1588,7 +1588,7 @@
         uv += zDisp / uImageSize;
       }
 
-      // 6c. WLOP v3.0: Articulated Multi-Segment Bone Chains (Character Skeleton / Tail / Arms / Hair)
+      // 6c. Articulated Multi-Segment Bone Chains (Character Skeleton / Tail / Arms / Hair)
       if (uBoneCount > 0) {
         uv = applyBoneChainsChar(uv * uImageSize) / uImageSize;
       }
@@ -1725,7 +1725,7 @@
         color += glowHue * (emissiveMask * 0.55 + halo * 0.30) * uEmissive * pulse;
       }
 
-      // 11b. WLOP v3.0: 4-Point Diamond Starlight Glints on Jewelry, Scales & Specular Highlights
+      // 11b. 4-Point Diamond Starlight Glints on Jewelry, Scales & Specular Highlights
       if (uSparkle > 0.005 && uViewMode == 0) {
         color += evalCharDiamondSparkle(cuv, theta);
       }
@@ -1887,7 +1887,7 @@
       vec2 uv = baseUv - uCamera * vec2(0.0085, 0.0055) * extraDepth;
       vec2 pPx = uv * uImageSize;
 
-      // Spine/Zipzi hierarchical parent coupling: EXACT same sign & head-tilt rotation as CHAR_FRAG_SRC!
+      // Hierarchical parent coupling: EXACT same sign & head-tilt rotation as CHAR_FRAG_SRC!
       pPx += uParentOffset;
       if (abs(uHeadTiltAng) > 0.00005) {
         vec2 relH = pPx - uHeadPivot;
@@ -1902,7 +1902,7 @@
       float resScale = max(uImageSize.x, uImageSize.y) / 1920.0;
       float shadeMod = 0.0;
 
-      // If this layer has articulated Zipzi/WLOP bone chains, apply multi-joint hierarchical skinning
+      // If this layer has articulated bone chains, apply multi-joint hierarchical skinning
       // and dial back generic mode to subtle secondary micro-flutter so they harmonize seamlessly!
       float modeScale = (uBoneCount > 0) ? 0.22 : 1.0;
       if (uBoneCount > 0) {
@@ -1944,7 +1944,7 @@
         vec2 hover = vec2(cos(t1 * 0.75) * 6.0, sin(t1) * 11.0) * resScale * effAmp;
         pPx = uPivot + rot2(rel, -ang) - hover;
       } else if (uMode == 4) {
-        // SERPENT (Zipzi Dragon / Tail / Hanging Vine — S-curve travelling coil undulation!)
+        // SERPENT (Dragon / Tail / Hanging Vine — S-curve travelling coil undulation!)
         vec2 boxCenter = uBbox.xy + uBbox.zw * 0.5;
         vec2 axisVec = boxCenter - uPivot;
         vec2 axisDir = (length(axisVec) > 16.0)
@@ -2305,7 +2305,7 @@
   }
 
   /**
-   * WLOP v3.5: Style-Aware Cascading Forward-Kinematics Bone Chain Solver (144 FPS, Perfect-Loop!)
+   * Style-Aware Cascading Forward-Kinematics Bone Chain Solver (144 FPS, Perfect-Loop!)
    * Supports 4 distinct organic physics styles: silk (hair), cloth (dress/cape), limb (arm/leg/body), ribbon (tail/ribbon)
    * AND returns deformed joint positions for real-time animated skeleton visualization!
    */
@@ -2891,12 +2891,12 @@
     }
     ctx.restore();
 
-    // 2. WLOP v3.0 Living Atmospheric FX (Butterflies, Wind Embers, Luminous Water Bubbles!)
-    drawWlopAmbientFx(ctx, w, h, t, isFront, loopPhase, camX, camY, audioVal);
+    // 2. Living Atmospheric FX (Butterflies, Wind Embers, Luminous Water Bubbles!)
+    drawAmbientLifeFx(ctx, w, h, t, isFront, loopPhase, camX, camY, audioVal);
   }
 
-  // Deterministic seed arrays for WLOP Butterflies, Embers & Water Bubbles
-  const wlopButterflies = Array.from({ length: 12 }, (_, i) => ({
+  // Deterministic seed arrays for Ambient Butterflies, Embers & Water Bubbles
+  const ambientButterflies = Array.from({ length: 12 }, (_, i) => ({
     x0: ((i * 0.213 + 0.12) % 0.84) + 0.08,
     y0: ((i * 0.317 + 0.14) % 0.68) + 0.10,
     size: 7.5 + (i % 4) * 3.0,
@@ -2909,7 +2909,7 @@
     depth: 0.45 + (i % 5) * 0.12,
   }));
 
-  const wlopEmbers = Array.from({ length: 48 }, (_, i) => ({
+  const ambientEmbers = Array.from({ length: 48 }, (_, i) => ({
     x0: (i * 0.173 + 0.03) % 1.0,
     y0: (i * 0.271 + 0.07) % 1.0,
     r: 1.0 + (i % 4) * 0.72,
@@ -2919,7 +2919,7 @@
     speed: 0.075 + (i % 5) * 0.022,
   }));
 
-  const wlopBubbles = Array.from({ length: 34 }, (_, i) => ({
+  const ambientBubbles = Array.from({ length: 34 }, (_, i) => ({
     x0: (i * 0.197 + 0.05) % 1.0,
     y0: (i * 0.293 + 0.09) % 1.0,
     r: 1.8 + (i % 5) * 1.35,
@@ -2929,7 +2929,7 @@
     speed: 0.055 + (i % 4) * 0.018,
   }));
 
-  function drawWlopAmbientFx(ctx, w, h, t, isFront, loopPhase, camX, camY, audioVal) {
+  function drawAmbientLifeFx(ctx, w, h, t, isFront, loopPhase, camX, camY, audioVal) {
     const theta = loopPhase >= 0 ? loopPhase * Math.PI * 2 : 0;
     const scaleRef = Math.min(w, h) / 720;
     const acc = ACCENT_RGB[state.accentColor] || ACCENT_RGB.emerald;
@@ -2937,13 +2937,13 @@
     const accG = Math.round(acc[1] * 255);
     const accB = Math.round(acc[2] * 255);
 
-    // A. Luminous Glowing Butterflies (Clip 1 WLOP Emerald style — real 3D wing-flapping!)
+    // A. Luminous Glowing Butterflies (3D wing-flapping!)
     if (state.butterflies > 0.02) {
-      const maxCount = Math.max(2, Math.round(wlopButterflies.length * Math.min(1.0, state.butterflies / 1.1)));
+      const maxCount = Math.max(2, Math.round(ambientButterflies.length * Math.min(1.0, state.butterflies / 1.1)));
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       for (let i = 0; i < maxCount; i++) {
-        const b = wlopButterflies[i];
+        const b = ambientButterflies[i];
         if (b.isFront !== isFront) continue;
         const bt = loopPhase >= 0 ? (theta + b.phase) : (t * b.speed + b.phase);
         const nx = b.x0 + Math.sin(bt) * b.rx + Math.cos(bt * 2.0) * (b.rx * 0.32);
@@ -3004,14 +3004,14 @@
       ctx.restore();
     }
 
-    // B. Wind-Swept Golden Embers & Sparks (Clip 2 WLOP Ponytail/Clouds style!)
+    // B. Wind-Swept Golden Embers & Sparks
     if (state.embers > 0.02) {
-      const maxCount = Math.max(6, Math.round(wlopEmbers.length * Math.min(1.0, state.embers / 1.1)));
+      const maxCount = Math.max(6, Math.round(ambientEmbers.length * Math.min(1.0, state.embers / 1.1)));
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       const windMult = 1.0 + runtime.gustAmount * 1.8 + state.bgWind * 0.35;
       for (let i = 0; i < maxCount; i++) {
-        const em = wlopEmbers[i];
+        const em = ambientEmbers[i];
         if (em.isFront !== isFront) continue;
         let nx, ny, tw;
         if (loopPhase >= 0) {
@@ -3045,11 +3045,11 @@
 
     // C. Luminous Water Bubbles & Caustic Motes (Mermaid / Underwater / Lake scenes!)
     if (state.bubbles > 0.02) {
-      const maxCount = Math.max(6, Math.round(wlopBubbles.length * Math.min(1.0, state.bubbles / 1.1)));
+      const maxCount = Math.max(6, Math.round(ambientBubbles.length * Math.min(1.0, state.bubbles / 1.1)));
       ctx.save();
       ctx.globalCompositeOperation = "screen";
       for (let i = 0; i < maxCount; i++) {
-        const bb = wlopBubbles[i];
+        const bb = ambientBubbles[i];
         if (bb.isFront !== isFront) continue;
         let nx, ny, pulse;
         if (loopPhase >= 0) {
@@ -3589,7 +3589,7 @@
       }
     }
 
-    // 7. WLOP v3.5 ARTICULATED BONE CHAINS OVERLAY (Live Animated Bones + Smooth Tapered Capsule + Radius Handle!)
+    // 7. ARTICULATED BONE CHAINS OVERLAY (Live Animated Bones + Smooth Tapered Capsule + Radius Handle!)
     if (state.tool === "bones") {
       const chains = Array.isArray(rig.boneChains) ? rig.boneChains : [];
       const tNow = runtime.lastAnimTime || 0;
@@ -3707,7 +3707,7 @@
       }
     }
 
-    // 8. WLOP v3.5 CONTINUOUS BACKGROUND WATER & FLOW VECTOR OVERLAY & RETICLE
+    // 8. CONTINUOUS BACKGROUND WATER & FLOW VECTOR OVERLAY & RETICLE
     if (state.tool === "bgflow") {
       if (state.bgFlowShowOverlay && bgFlowState.pixels) {
         const fw = editMasks.bgFlowCanvas.width;
@@ -4677,7 +4677,7 @@
   });
 
   // =========================================================================
-  // WLOP v3.0: ARTICULATED BONE CHAINS & CONTINUOUS BG FLOW CONTROLS
+  // ARTICULATED BONE CHAINS & CONTINUOUS BG FLOW CONTROLS
   // =========================================================================
   function syncBoneTargetDropdown() {
     const sel = document.getElementById("selNewBoneTarget");
@@ -5641,7 +5641,7 @@
           <input type="range" class="dl-spd" min="0.2" max="2.5" step="0.05" value="${lyr.speed ?? 1.0}" />
           <span class="dl-spd-v">${(lyr.speed ?? 1.0).toFixed(2)}</span>
         </div>
-        <div class="detached-row" title="Suit la respiration & le balancement du personnage (comme un os enfant Spine/Zipzi)">
+        <div class="detached-row" title="Suit la respiration & le balancement du personnage (os enfant hiérarchique)">
           <span>Lié</span>
           <input type="range" class="dl-fp" min="0" max="1" step="0.05" value="${fpVal}" />
           <span class="dl-fp-v">${Math.round(fpVal * 100)}%</span>
@@ -6411,7 +6411,7 @@
       } finally {
         nb3DropZone.innerHTML =
           `<strong>📥 Glisse tes PNG / JPG Chroma ou un fichier .PSD multi-calques ici</strong> (ou clique pour parcourir)<br>` +
-          `<small>Import .PSD complet (Photoshop / Krita / Zipzi) • Détourage Chroma Vert/Magenta anti-halo • Alignement auto 1080p/2K/4K</small>`;
+          `<small>Import .PSD complet (Photoshop / Krita / Photopea) • Détourage Chroma Vert/Magenta anti-halo • Alignement auto 1080p/2K/4K</small>`;
       }
       return;
     }
@@ -6437,7 +6437,7 @@
         ].filter(Boolean);
         if (packBox) {
           packBox.innerHTML =
-            `<strong>Pack Complet assemblé dans Live2D ✓</strong> (${parts.join(" · ")})<br>` +
+            `<strong>Pack Complet assemblé dans KaneMotion ✓</strong> (${parts.join(" · ")})<br>` +
             (data.psdPath
               ? `🎨 <strong>PSD Multi-Calques créé automatiquement :</strong> <code>${data.psdPath}</code> (${data.psdLayerCount || parts.length} calques • ${data.psdSizeMb || "?"} Mo)`
               : "");
@@ -6456,7 +6456,7 @@
     } finally {
       nb3DropZone.innerHTML =
         `<strong>📥 Glisse tes PNG / JPG Chroma ou un fichier .PSD multi-calques ici</strong> (ou clique pour parcourir)<br>` +
-        `<small>Import .PSD complet (Photoshop / Krita / Zipzi) • Détourage Chroma Vert/Magenta anti-halo • Alignement auto 1080p/2K/4K</small>`;
+        `<small>Import .PSD complet (Photoshop / Krita / Photopea) • Détourage Chroma Vert/Magenta anti-halo • Alignement auto 1080p/2K/4K</small>`;
     }
   }
 
@@ -6551,7 +6551,7 @@
         banner.className = "export-result";
         banner.style.gridColumn = "1 / -1";
         banner.innerHTML =
-          `<strong>Pack Complet généré et assemblé dans Live2D ✓</strong> (${data.count} calques)<br>` +
+          `<strong>Pack Complet généré et assemblé dans KaneMotion ✓</strong> (${data.count} calques)<br>` +
           (data.psdPath ? `🎨 <strong>PSD Multi-Calques créé :</strong> <code>${data.psdPath}</code>` : "");
         nb3ApiResults.appendChild(banner);
         showToast(`Pack Complet Nano Banana + .PSD assemblé ✓`);
@@ -6585,7 +6585,7 @@
   });
   document.getElementById("btnCancelExport").addEventListener("click", () => exportOverlay.classList.add("hidden"));
   document.getElementById("btnConfirmExport").addEventListener("click", async () => {
-    const title = document.getElementById("inpExportTitle").value.trim() || "Live2D Wallpaper";
+    const title = document.getElementById("inpExportTitle").value.trim() || "KaneMotion Wallpaper";
     const fmt = selExportFormat ? selExportFormat.value : "scene";
     const targetRes = selExportRes ? selExportRes.value : "auto";
     const installToWe = document.getElementById("chkInstallToWe") ? document.getElementById("chkInstallToWe").checked : true;
@@ -6620,7 +6620,7 @@
           `<strong>Fichier PSD Multi-Calques généré !</strong> (${data.layerCount} calques • ${data.width}×${data.height} • ${data.sizeMb} Mo)<br>` +
           `Fichier : <code>${data.psdPath}</code><br>` +
           `Calques : <em>${(data.layerNames || []).join(" · ")}</em><br>` +
-          `Prêt à ouvrir directement dans <strong>Zipzi 2D</strong>, <strong>Photoshop</strong>, <strong>Krita</strong> ou <strong>Live2D Cubism</strong> !`;
+          `Prêt à ouvrir directement dans <strong>Photoshop</strong>, <strong>Krita</strong>, <strong>Photopea</strong> ou <strong>GIMP</strong> !`;
       } else if (fmt === "scene") {
         const resTag = (data.sceneWidth && data.sceneHeight) ? ` • <strong>${data.sceneWidth}×${data.sceneHeight}</strong>` : "";
         let html =
@@ -7064,7 +7064,7 @@
       gl.uniform4fv(U.uCustomZonesB, czB);
       gl.uniform4fv(U.uCustomZonesC, czC);
 
-      // WLOP v3.5: Upload Articulated Multi-Segment Bone Chains for main character (up to 16 segments!)
+      // Upload Articulated Multi-Segment Bone Chains for main character (up to 16 segments!)
       const freezeBones = (state.tool === "eyes") || (state.tool === "bones" && state.bonesFreezePreview);
       const charBones = packBoneChainUniforms("char", 16, f.time, loopMode, loopPhase, freezeBones, f.windGust || 0.0, f.breathWave);
       gl.uniform1i(U.uBoneCount, charBones.count);
@@ -7329,7 +7329,7 @@
   btnStartVideo.addEventListener("click", async () => {
     if (runtime.isExportingVideo) return;
 
-    const title = document.getElementById("inpVideoTitle").value.trim() || "Live2D_Loop";
+    const title = document.getElementById("inpVideoTitle").value.trim() || "KaneMotion_Loop";
     const codec = document.getElementById("selVideoCodec").value;
     const resVal = document.getElementById("selVideoRes").value;
     const duration = parseInt(document.getElementById("selVideoDur").value, 10) || 8;

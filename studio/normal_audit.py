@@ -1,6 +1,6 @@
 """
 Normal Map Generator & Automated 0-100 Quality Audit Engine (normal_audit.py)
-Live 2D Wallpaper Studio v5.0:
+KaneMotion (Wallpaper Animation Studio):
   1. Generates pixel-aligned 1:1 Tangent-Space Normal Maps (normal_char.png & normal_bg.png)
      by fusing Depth-Anything-V2 large-scale 3D surface curvature with fine painterly luminance
      surface detail (cloth folds, hair strands, jewelry ridges) for real-time WebGL & WE relighting!

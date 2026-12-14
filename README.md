@@ -1,6 +1,10 @@
-# KaneMotion — Wallpaper Animation Studio
+<p align="center">
+  <img src="installer/kanemotion.png" alt="KaneMotion Logo" width="112" />
+</p>
 
-**Transformez n'importe quelle illustration statique en fond d'écran animé interactif 60 FPS — 100 % en local grâce à l'IA.**
+<h1 align="center">KaneMotion — Wallpaper Animation Studio</h1>
+
+<p align="center"><strong>Transformez n'importe quelle illustration statique en fond d'écran animé interactif 60 FPS — 100 % en local grâce à l'IA.</strong></p>
 
 > ### ⬇️ Téléchargement rapide (Windows 10 / 11 — 0 prérequis)
 > **[Télécharger KaneMotion-Setup-1.0.0.exe (12 Mo)](https://github.com/Kaynegiordano/KaneMotion/releases/latest/download/KaneMotion-Setup-1.0.0.exe)** — installe automatiquement Python 3.12 portable, PyTorch (CUDA/CPU) et tous les modèles IA.  

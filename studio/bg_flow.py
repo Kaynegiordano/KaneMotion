@@ -1,5 +1,5 @@
 """
-WLOP-Grade Background Directional Flow Map & Articulated Bone Chain Generator.
+Studio Background Directional Flow Map & Articulated Bone Chain Generator.
 
 1. Background Flow Map (`bg_flow.png`):
    RGBA texture encoding continuous Valve/Wallpaper-Engine Dual-Phase Flow:
@@ -250,7 +250,7 @@ def _trace_layer_chain(alpha_u8: np.ndarray, pivot_xy, W: int, H: int, num_joint
 
 def generate_auto_bone_chains(project_dir: str) -> dict:
     """
-    Build smart WLOP-grade starter bone chains for:
+    Build smart studio starter bone chains for:
       - Detached / NB3 hair, veil, cape, and ribbon layers (silky 4-joint chains)
       - Character lower-body / tail / hair / head flow axis when clearly articulated
     """

@@ -243,7 +243,7 @@ def write_we_tex_r8(gray: np.ndarray, out_tex_path: str):
 
 
 def _make_dust_mote_rgba(size: int = 128, theme: str = "sakura") -> np.ndarray:
-    """Generate the exact soft glowing radial bokeh dust mote sprite matching Live 2D Studio."""
+    """Generate the exact soft glowing radial bokeh dust mote sprite matching KaneMotion."""
     yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
     nx = (xx / (size - 1) - 0.5) * 2.0
     ny = (yy / (size - 1) - 0.5) * 2.0
@@ -374,7 +374,7 @@ def _write_custom_dust_particles(dest_dir: str, W: int, H: int, theme: str, sun_
             "starttime": 12,
         }
 
-    # Exact Live 2D Studio dual-depth floating dust motes (soft dreamy bokeh spheres!)
+    # Exact KaneMotion dual-depth floating dust motes (soft dreamy bokeh spheres!)
     bg_dust = _make_dust_sys(rate=2.8, maxcount=38, size_min=7, size_max=20, v_scale=0.75, osc_scale=12.0)
     fg_dust = _make_dust_sys(rate=2.4, maxcount=30, size_min=10, size_max=28, v_scale=1.0, osc_scale=16.0)
     with open(os.path.join(part_dir, "live2d_dust_bg.json"), "w", encoding="utf-8") as f:
@@ -384,18 +384,18 @@ def _write_custom_dust_particles(dest_dir: str, W: int, H: int, theme: str, sun_
 
 
 def _make_sakura_petal_rgba(size: int = 256, golden: bool = False) -> np.ndarray:
-    """Generate the exact sleek, elongated translucent petal sprite matching Live 2D Studio."""
+    """Generate the exact sleek, elongated translucent petal sprite matching KaneMotion."""
     yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
     nx = (xx / (size - 1) - 0.5) * 2.18   # horizontal long axis (-1.09 .. +1.09)
     ny = (yy / (size - 1) - 0.5) * 2.18   # vertical short axis
 
-    # Exact Live 2D Studio sleek elongated silhouette (1.0 x 0.44 ellipse with soft dreamy edge!)
+    # Exact KaneMotion sleek elongated silhouette (1.0 x 0.44 ellipse with soft dreamy edge!)
     d = np.hypot(nx / 0.88, ny / 0.38)
     mask = 1.0 - np.clip((d - 0.80) / 0.22, 0.0, 1.0)
     mask = mask * mask * (3.0 - 2.0 * mask)
     mask = cv2.GaussianBlur(mask, (0, 0), 1.6)
 
-    # Exact Live 2D Studio 3-stop horizontal gradient across the petal
+    # Exact KaneMotion 3-stop horizontal gradient across the petal
     u = np.clip((nx / 0.88) * 0.5 + 0.5, 0.0, 1.0)
     if golden:
         c0 = np.array([210.0, 155.0, 58.0], dtype=np.float32)
@@ -422,7 +422,7 @@ def _make_sakura_petal_rgba(size: int = 256, golden: bool = False) -> np.ndarray
 
 
 def _write_custom_sakura_particles(dest_dir: str, W: int, H: int, theme: str, sun_x: float):
-    """Create sleek Live 2D Studio-matched petal sprite + calm dual-depth (BG + FG) WE particle systems."""
+    """Create sleek KaneMotion-matched petal sprite + calm dual-depth (BG + FG) WE particle systems."""
     golden = (theme == "petals")
     petal_rgba = _make_sakura_petal_rgba(256, golden=golden)
     tex_path = os.path.join(dest_dir, "materials", "particle", "live2d_sakura_petal.tex")
@@ -448,7 +448,7 @@ def _write_custom_sakura_particles(dest_dir: str, W: int, H: int, theme: str, su
     with open(os.path.join(mat_dir, "live2d_sakura.json"), "w", encoding="utf-8") as f:
         json.dump(mat_json, f, indent=2)
 
-    # Calm, dreamy drift matching Live 2D Studio's gentle floating petals
+    # Calm, dreamy drift matching KaneMotion's gentle floating petals
     vx_dir = -1.0 if sun_x >= 0.5 else 1.0
     col_min = "255 245 220" if golden else "255 240 246"
     col_max = "255 220 155" if golden else "255 210 226"
@@ -553,7 +553,7 @@ def _write_image_model_and_material(dest_dir: str, tex_name: str, rgba: np.ndarr
 
 
 def _make_butterfly_rgba(size: int = 128, accent_rgb=(0.22, 1.0, 0.55)) -> np.ndarray:
-    """Create a luminous symmetric translucent WLOP butterfly sprite (RGBA)."""
+    """Create a luminous symmetric translucent butterfly sprite (RGBA)."""
     yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
     u = (xx - (size - 1) * 0.5) / (size * 0.44)
     v = (yy - (size - 1) * 0.5) / (size * 0.44)
@@ -612,8 +612,8 @@ def _make_bubble_rgba(size: int = 64) -> np.ndarray:
     return rgba
 
 
-def _write_wlop_ambient_particles(dest_dir: str, W: int, H: int, accent_rgb=(0.22, 1.0, 0.55), kind: str = "butterflies"):
-    """Write native Wallpaper Engine particle presets for WLOP Butterflies, Embers, or Water Bubbles."""
+def _write_ambient_life_particles(dest_dir: str, W: int, H: int, accent_rgb=(0.22, 1.0, 0.55), kind: str = "butterflies"):
+    """Write native Wallpaper Engine particle presets for Ambient Butterflies, Embers, or Water Bubbles."""
     mat_dir = os.path.join(dest_dir, "materials", "presets")
     part_dir = os.path.join(dest_dir, "particles", "presets")
     os.makedirs(mat_dir, exist_ok=True)
@@ -784,7 +784,7 @@ def export_we_scene(
     target_res: str = "auto",
 ) -> dict:
     """
-    Export the active Live 2D Wallpaper project as a 100% NATIVE Wallpaper Engine Scene ("type": "scene")
+    Export the active KaneMotion project as a 100% NATIVE Wallpaper Engine Scene ("type": "scene")
     using our exact Studio GLSL/HLSL custom effects (effects/live2d_bg & effects/live2d_char)!
     """
     # Clean dest_dir first so no stale files remain from older exports
@@ -967,7 +967,7 @@ def export_we_scene(
     bg_effect = {
         "file": "effects/live2d_bg/effect.json",
         "id": 500,
-        "name": "Live2D Decor Shader (Studio)",
+        "name": "KaneMotion — Decor Shader",
         "passes": [{
             "constantshadervalues": bg_shader_vals,
             "id": 501,
@@ -979,7 +979,7 @@ def export_we_scene(
     char_effect = {
         "file": "effects/live2d_char/effect.json",
         "id": 600,
-        "name": "Live2D Personnage + Yeux IA (Studio)",
+        "name": "KaneMotion — Personnage & Visage IA",
         "passes": [{
             "constantshadervalues": char_vals,
             "id": 601,
@@ -1074,7 +1074,7 @@ def export_we_scene(
                 "scale": "1.000 1.000 1.000",
                 "visible": True,
             })
-            # Foreground delicate translucent petals matching Live 2D Studio!
+            # Foreground delicate translucent petals matching KaneMotion!
             fg_particles.append({
                 "angles": "0.000 0.000 0.000",
                 "color": "1.0 1.0 1.0",
@@ -1109,12 +1109,12 @@ def export_we_scene(
                 "visible": True,
             })
 
-    # 6a. WLOP v3.0 Native WE Ambient Life Emitters (Butterflies, Wind Embers, Luminous Water Bubbles!)
+    # 6a. Native WE Ambient Life Emitters (Butterflies, Wind Embers, Luminous Water Bubbles!)
     bf_val = float(settings.get("butterflies", 0.0))
     em_val = float(settings.get("embers", 0.0))
     bb_val = float(settings.get("bubbles", 0.0))
     if bf_val > 0.04:
-        _write_wlop_ambient_particles(dest_dir, scene_w, scene_h, accent_rgb, kind="butterflies")
+        _write_ambient_life_particles(dest_dir, scene_w, scene_h, accent_rgb, kind="butterflies")
         fg_particles.append({
             "angles": "0.000 0.000 0.000",
             "color": "1.0 1.0 1.0",
@@ -1124,7 +1124,7 @@ def export_we_scene(
                 "rate": round(min(2.5, 1.0 * bf_val), 2),
                 "size": 1.0,
             },
-            "name": "Papillons Lumineux (WLOP)",
+            "name": "Papillons Lumineux",
             "origin": f"{scene_w * 0.50:.3f} {scene_h * 0.50:.3f} 0.000",
             "parallaxDepth": "0.320 0.320",
             "particle": "particles/presets/live2d_butterflies.json",
@@ -1132,7 +1132,7 @@ def export_we_scene(
             "visible": True,
         })
     if em_val > 0.04:
-        _write_wlop_ambient_particles(dest_dir, scene_w, scene_h, accent_rgb, kind="embers")
+        _write_ambient_life_particles(dest_dir, scene_w, scene_h, accent_rgb, kind="embers")
         fg_particles.append({
             "angles": "0.000 0.000 0.000",
             "color": "1.0 1.0 1.0",
@@ -1142,7 +1142,7 @@ def export_we_scene(
                 "rate": round(min(2.5, 1.0 * em_val), 2),
                 "size": 1.0,
             },
-            "name": "Braises & Etincelles (WLOP)",
+            "name": "Braises & Etincelles",
             "origin": f"{scene_w * 0.50:.3f} {scene_h * 0.50:.3f} 0.000",
             "parallaxDepth": "0.360 0.360",
             "particle": "particles/presets/live2d_embers.json",
@@ -1150,7 +1150,7 @@ def export_we_scene(
             "visible": True,
         })
     if bb_val > 0.04:
-        _write_wlop_ambient_particles(dest_dir, scene_w, scene_h, accent_rgb, kind="bubbles")
+        _write_ambient_life_particles(dest_dir, scene_w, scene_h, accent_rgb, kind="bubbles")
         mid_particles.append({
             "angles": "0.000 0.000 0.000",
             "color": "1.0 1.0 1.0",
@@ -1160,7 +1160,7 @@ def export_we_scene(
                 "rate": round(min(2.5, 1.0 * bb_val), 2),
                 "size": 1.0,
             },
-            "name": "Bulles & Reflets Eau (WLOP)",
+            "name": "Bulles & Reflets Eau",
             "origin": f"{scene_w * 0.50:.3f} {scene_h * 0.50:.3f} 0.000",
             "parallaxDepth": "0.220 0.220",
             "particle": "particles/presets/live2d_bubbles.json",
@@ -1208,7 +1208,7 @@ def export_we_scene(
             "effects": [{
                 "file": f"effects/{eff_name}/effect.json",
                 "id": 700 + idx * 10,
-                "name": f"Live2D Calque : {lname}",
+                "name": f"KaneMotion — Calque : {lname}",
                 "passes": [{
                     "constantshadervalues": {
                         "amp": round(float(lyr.get("amplitude", 1.0)), 3),
@@ -1382,7 +1382,7 @@ def export_we_scene(
     if install_to_we:
         we_my = find_wallpaper_engine_myprojects()
         if we_my:
-            safe_slug = re.sub(r"[^A-Za-z0-9_\-]+", "_", title).strip("_").lower() or "live2d_scene"
+            safe_slug = re.sub(r"[^A-Za-z0-9_\-]+", "_", title).strip("_").lower() or "kanemotion_scene"
             installed_we_dir = os.path.join(we_my, safe_slug)
             preserved_meta = {}
             preserved_preview_bytes = None

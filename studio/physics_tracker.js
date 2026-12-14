@@ -1,6 +1,6 @@
 /**
- * Live 2D Wallpaper Studio — Physics3 Engine & One-Euro Filter
- * Inspired by commercial Live2D Cubism Physics3 & Casiez et al. CHI 2012 One-Euro Filter.
+ * KaneMotion — Physics Engine & One-Euro Filter
+ * Spring-damper secondary motion & Casiez et al. CHI 2012 One-Euro Filter.
  */
 (function (global) {
   "use strict";

@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KaneMotion — Wallpaper Animation Studio</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -19,7 +20,7 @@
   <!-- Welcome Overlay (shown on first launch when no project exists yet) -->
   <div id="welcomeOverlay" class="modal-overlay hidden">
     <div class="modal-card glass" style="max-width:540px;text-align:center;padding:30px 28px;">
-      <div style="font-size:34px;margin-bottom:6px;">✦</div>
+      <img src="logo.png" alt="KaneMotion" style="width:68px;height:68px;border-radius:16px;margin-bottom:10px;box-shadow:0 8px 24px rgba(69,227,156,0.22);" />
       <h2 style="margin:0 0 6px;font-size:24px;letter-spacing:0.3px;">Kane<span style="color:#45e39c;">Motion</span></h2>
       <p style="margin:0 0 18px;font-size:13px;opacity:0.78;">Wallpaper Animation Studio — Animez vos illustrations par IA locale</p>
       <p class="modal-sub" style="text-align:left;line-height:1.55;margin-bottom:18px;">
@@ -189,18 +190,18 @@
     </div>
   </div>
 
-  <!-- Nano Banana 3 & External PNG Layers Modal -->
+  <!-- External AI & Multi-Layer PNG/PSD Import Modal -->
   <div id="nb3Overlay" class="modal-overlay hidden">
     <div class="modal-card modal-wide glass" style="max-height:90vh;overflow-y:auto;">
-      <h3>🍌 Nano Banana 3 Pro &amp; Import Multi-Calques</h3>
-      <p class="modal-sub">Génère des <strong>calques séparés qualité Zipzi / Live2D</strong> (1 calque par message sur fond Chroma <code>#00FF00</code> : notre moteur enlève le fond sans aucun halo vert et réaligne automatiquement au pixel près !).</p>
+      <h3>🧩 Import Multi-Calques &amp; Prompts IA</h3>
+      <p class="modal-sub">Importe un <strong>.PSD multi-calques</strong> ou génère des <strong>calques séparés haute précision</strong> (sur fond Chroma <code>#00FF00</code> : notre moteur enlève le fond sans halo vert et réaligne automatiquement au pixel près !).</p>
 
       <div class="nb3-tabs">
-        <button id="btnNb3TabApp" class="nb3-tab active">✨ App Gemini (Gratuit, Sans API)</button>
-        <button id="btnNb3TabApi" class="nb3-tab">⚡ API Automatique (AI Studio)</button>
+        <button id="btnNb3TabApp" class="nb3-tab active">✨ Workflow Prompts IA / Import PSD</button>
+        <button id="btnNb3TabApi" class="nb3-tab">⚡ API Image Optionnelle (AI Studio)</button>
       </div>
 
-      <!-- Quick Live2D/Zipzi Pipeline Shortcuts (Full Pack first!) -->
+      <!-- Quick Multi-Layer Pipeline Shortcuts (Full Pack first!) -->
       <div class="nb3-steps-bar" title="Clique un mode pour charger automatiquement le prompt calibré + la destination">
         <button type="button" class="nb3-step-pill" data-task="full_pack" style="border-color:var(--accent-gold);background:rgba(245,201,122,0.18);">⭐ Pack Complet + PSD</button>
         <button type="button" class="nb3-step-pill" data-task="bg_clean">1. 🏞️ Décor seul</button>
@@ -214,7 +215,7 @@
       <!-- Shared Task, Chroma & Prompt Builder -->
       <div class="form-grid-2">
         <label class="field-label">
-          Mode de découpe Nano Banana 3
+          Mode de découpe multi-calques
           <select id="selNb3Task" class="modal-select">
             <option value="full_pack" selected>📦 Pack Complet Multi-Calques (Découpe maximale + Création auto .PSD !)</option>
             <option value="bg_clean">🏞️ Décor seul (Inpainting complet sans perso)</option>
@@ -243,7 +244,7 @@
       </label>
 
       <label class="field-label">
-        Prompt Pro calibré Nano Banana 3 (alignement 1:1 + zéro damier)
+        Prompt calibré (alignement 1:1 + fond uni propre)
         <textarea id="txtNb3Prompt" class="nb3-textarea" rows="5"></textarea>
       </label>
 
@@ -289,8 +290,8 @@
             <span>Soustraire aussi cet élément de <code>character.png</code> (utile si tu n'as pas fait le calque « Corps dessous »)</span>
           </label>
           <div id="nb3DropZone" class="nb3-dropzone">
-            <strong>📥 Glisse tout ton Pack d'images Nano Banana (ou un .PSD) ici</strong> (ou clique pour parcourir)<br>
-            <small>Détourage Chroma anti-halo + Réalignement auto + Assemblage Live2D + Création automatique du .PSD !</small>
+            <strong>📥 Glisse ton Pack d'images calques (ou un .PSD) ici</strong> (ou clique pour parcourir)<br>
+            <small>Détourage Chroma anti-halo + Réalignement auto + Assemblage multi-calques + Création automatique du .PSD !</small>
           </div>
           <div id="nb3PackResult" class="export-result hidden" style="margin-top:8px;"></div>
           <input type="file" id="inpNb3PngFiles" accept=".psd,image/vnd.adobe.photoshop,image/png,image/webp,image/jpeg" multiple hidden />
@@ -389,7 +390,7 @@
     <!-- Top Bar -->
     <header class="topbar glass">
       <div class="brand">
-        <div class="brand-title" title="KaneMotion — Wallpaper Animation Studio">Kane<span>Motion</span></div>
+        <div class="brand-title" title="KaneMotion — Wallpaper Animation Studio" style="display:flex;align-items:center;gap:7px;"><img src="logo.png" alt="" style="width:22px;height:22px;border-radius:5px;flex-shrink:0;" /><span>Kane<span>Motion</span></span></div>
         <select id="selProject" class="view-select project-select" title="Changer de projet KaneMotion"></select>
         <div class="fps-badge"><span id="fpsVal">60</span> FPS</div>
       </div>
@@ -422,7 +423,7 @@
         <button id="btnRetouchePsd" class="action-btn" style="display:none;" title="Exporter en calques.psd et ouvrir dans l'éditeur externe">🎨 Retouche</button>
         <button id="btnReloadPsd" class="action-btn" style="display:none;" title="Recharger calques.psd après modification externe">🔄 PSD</button>
         <button id="btnForgeInpaint" class="action-btn" style="display:none;" title="Affiner le décor reconstitué avec Forge / Anima local">✨ Forge BG</button>
-        <button id="btnNb3" class="action-btn gold-outline" title="Nano Banana 3 (Optionnel : Prompts Gemini + Import calques PNG / API)">🍌 NB3</button>
+        <button id="btnNb3" class="action-btn gold-outline" title="Import multi-calques PNG/PSD & prompts IA calibrés">🧩 Calques IA</button>
         <button id="btnVideo" class="action-btn gold-outline" title="Exporter en vidéo boucle parfaite (MP4 / HEVC / WebM / ProRes / GIF)">Export Vidéo</button>
         <button id="btnExport" class="primary-btn" title="Exporter en Web Wallpaper prêt pour Wallpaper Engine">Export WE</button>
         <button id="btnTogglePanels" class="action-btn" title="Masquer / afficher les panneaux latéraux pour travailler sur les côtés (Tab ou P)">◧ <kbd>Tab</kbd></button>
@@ -568,7 +569,7 @@
         <button id="btnExitTool6" class="mini-btn">Terminer</button>
       </div>
 
-      <!-- WLOP v3.5: Articulated Multi-Segment Bone Chains Editor -->
+      <!-- Articulated Multi-Segment Bone Chains Editor -->
       <div id="ctxBones" class="ctx-group hidden">
         <span class="ctx-title">🦴 Squelette</span>
         <button id="btnBonesAuto" class="mini-btn primary-mini" title="Crée automatiquement des chaînes multi-os sur tes calques cheveux/voiles et le corps">✨ Auto</button>
@@ -590,7 +591,7 @@
         <button id="btnExitTool7" class="mini-btn">Terminer</button>
       </div>
 
-      <!-- WLOP v3.5: Continuous Directional Background Flow & Water Painter -->
+      <!-- Continuous Directional Background Flow & Water Painter -->
       <div id="ctxBgFlow" class="ctx-group hidden">
         <span class="ctx-title">🌊 Eau &amp; Flux</span>
         <button id="btnBgFlowAutoWater" class="mini-btn primary-mini" title="Détecte automatiquement cascades, rivières et bassins">✨ Auto Eau</button>
@@ -668,7 +669,7 @@
           <button id="btnOpenBonesTool" class="mini-chip">+ Chaîne</button>
         </div>
         <div id="boneChainsList" class="detached-list">
-          <div class="detached-empty">Utilise « 🦴 Squelette » pour animer cheveux, capes, bras ou queue en chaînes articulées multi-os (qualité WLOP).</div>
+          <div class="detached-empty">Utilise « 🦴 Squelette » pour animer cheveux, capes, bras ou queue en chaînes articulées multi-os fluides.</div>
         </div>
       </section>
 
@@ -686,7 +687,7 @@
         <div class="sec-head-row">
           <h3>Calques Détachés</h3>
           <div style="display:flex;gap:4px;">
-            <button id="btnOpenPngImport" class="mini-chip" title="Importer un calque PNG (Nano Banana 3 / Photoshop)">+ PNG</button>
+            <button id="btnOpenPngImport" class="mini-chip" title="Importer un calque PNG ou PSD externe">+ PNG</button>
             <button id="btnOpenDetachTool" class="mini-chip">+ Détacher</button>
           </div>
         </div>
@@ -865,7 +866,7 @@
             <input type="range" id="slGold" min="0" max="2" step="0.05" value="1.0" />
           </div>
           <div class="slider-row">
-            <div class="slider-label"><span>✨ Scintillements Diamant (WLOP)</span><output id="valSparkle">0.00</output></div>
+            <div class="slider-label"><span>✨ Scintillements Diamant</span><output id="valSparkle">0.00</output></div>
             <input type="range" id="slSparkle" min="0" max="2" step="0.05" value="0.00" />
           </div>
           <div class="slider-row" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
@@ -962,11 +963,11 @@
             <input type="range" id="slDust" min="0" max="2" step="0.05" value="1.05" />
           </div>
           <div class="slider-row">
-            <div class="slider-label"><span>🦋 Papillons lumineux (WLOP)</span><output id="valButterflies">0.00</output></div>
+            <div class="slider-label"><span>🦋 Papillons lumineux</span><output id="valButterflies">0.00</output></div>
             <input type="range" id="slButterflies" min="0" max="1.5" step="0.05" value="0.00" />
           </div>
           <div class="slider-row">
-            <div class="slider-label"><span>🔥 Braises &amp; Étincelles (WLOP)</span><output id="valEmbers">0.00</output></div>
+            <div class="slider-label"><span>🔥 Braises &amp; Étincelles</span><output id="valEmbers">0.00</output></div>
             <input type="range" id="slEmbers" min="0" max="1.5" step="0.05" value="0.00" />
           </div>
           <div class="slider-row">

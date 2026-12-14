@@ -1211,7 +1211,7 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .audit-detail { font-size: 11px; color: var(--muted); margin-top: 3px; }
 
 
-/* KaneApp unified multi-project selector */
+/* Unified multi-project selector */
 .project-select {
   max-width: 190px;
   text-overflow: ellipsis;

@@ -1,5 +1,5 @@
 """
-LivePortrait 3D Neural Eye-Retargeting Engine for Live 2D Wallpaper Studio.
+LivePortrait 3D Neural Eye-Retargeting Engine for KaneMotion (Wallpaper Animation Studio).
 Uses KwaiVGI/LivePortrait (PyTorch CUDA + landmark.onnx) to synthesize
 photorealistic/painterly 4-stage neural blink keyframes (25%, 50%, 75%, 100%)
 for ANY portrait or illustration, seamlessly color-matched & masked around
@@ -313,7 +313,7 @@ def _apply_eyebrow(delta_new: torch.Tensor, eyebrow: float) -> torch.Tensor:
 
 def generate_liveportrait_face_rig(rgb_in: np.ndarray, eyes: list, face_box=None, alpha: np.ndarray = None):
     """
-    Generate the complete LivePortrait 3D Neural Face Rig in one fast CUDA pass (~1.5s on RTX 5080):
+    Generate the complete LivePortrait 3D Neural Face Rig in one fast CUDA pass (~1-2s on CUDA GPU):
       1. eyes_blink_atlas.png (4 progressive blink frames: 30%, 58%, 82%, 100%)
       2. face_expr_atlas.png  (4 neural expression frames: Smile, MouthOpen/Sigh, BrowUp, BrowIntense)
       3. face_pose_atlas.png  (5x3 3D head-rotation grid: Yaw [-10..+10 deg] x Pitch [-6.5..+6.5 deg])

@@ -143,7 +143,7 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Rebouchage Forge impossible");
         await window.__kaneLive2D?.loadProject?.(data.version || Date.now());
-        window.__kaneLive2D?.showToast?.("Décor affiné par diffusion locale Forge/Anima ✓");
+        window.__kaneLive2D?.showToast?.("Décor affiné par diffusion locale ✓");
       } catch (err) {
         window.__kaneLive2D?.showToast?.("Forge BG : " + err.message);
       } finally {
@@ -153,7 +153,7 @@
     });
   }
 
-  // API propre pour suite-bridges.cjs de KaneApp
+  // API hôte optionnelle
   window.__kaneLive2DHost = {
     openDossier,
     refreshProjectList,
