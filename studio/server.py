@@ -1050,6 +1050,9 @@ def api_export_we_scene():
     settings = payload.get("settings", {})
     install_to_we = bool(payload.get("installToWe", True))
     target_res = str(payload.get("targetRes", "auto")).strip() or "auto"
+    tex_quality = str(payload.get("texQuality", "optimized")).strip().lower() or "optimized"
+    if tex_quality not in ("optimized", "lossless"):
+        tex_quality = "optimized"
 
     safe_name = re.sub(r"[^A-Za-z0-9_\-]+", "_", title).strip("_") or "WE_Scene"
     stamp = time.strftime("%Y%m%d_%H%M%S")
@@ -1057,7 +1060,13 @@ def api_export_we_scene():
     try:
         import we_scene_exporter
         res = we_scene_exporter.export_we_scene(
-            active_project_dir(), dest_dir, title, settings, install_to_we=install_to_we, target_res=target_res
+            active_project_dir(),
+            dest_dir,
+            title,
+            settings,
+            install_to_we=install_to_we,
+            target_res=target_res,
+            tex_quality=tex_quality,
         )
         return jsonify({"ok": True, **res})
     except Exception as exc:

@@ -769,6 +769,11 @@ def decontaminate_foreground(rgb: np.ndarray, alpha: np.ndarray):
             bleed_rgb = np.clip(num_b / den_b, 0.0, 255.0)
             out = np.where(near_border[..., None], bleed_rgb, out)
 
+        # Zero far-transparent RGB outside bleed_r so PNG & .tex compress cleanly (zero invisible noise!)
+        far_empty = (alpha <= 0.01) & (~near_border)
+        if np.any(far_empty):
+            out = np.where(far_empty[..., None], 0.0, out)
+
     rgba = np.dstack([np.clip(out, 0, 255).astype(np.uint8), np.clip(alpha * 255, 0, 255).astype(np.uint8)])
     return rgba
 

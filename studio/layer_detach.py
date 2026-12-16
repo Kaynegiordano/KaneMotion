@@ -34,6 +34,23 @@ def _save_rig(project_dir: str, rig: dict):
         json.dump(rig, f, indent=2, ensure_ascii=False)
 
 
+def _clean_rgba_for_png(rgba: np.ndarray) -> np.ndarray:
+    """Zero invisible RGB outside an edge-bleed margin around alpha > 0 for compact lossless PNG storage."""
+    if rgba.ndim != 3 or rgba.shape[2] < 4:
+        return rgba
+    alpha = rgba[:, :, 3]
+    if int(alpha.min()) > 0:
+        return rgba
+    if int(alpha.max()) == 0:
+        return np.zeros_like(rgba)
+    h, w = alpha.shape[:2]
+    r = max(5, int(round(6.0 * max(h, w) / 1080.0)))
+    keep = cv2.dilate((alpha > 0).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (r * 2 + 1, r * 2 + 1))) > 0
+    out = rgba.copy()
+    out[~keep, :3] = 0
+    return out
+
+
 def _ensure_orig_backup(project_dir: str):
     """Backup character.png -> character_orig.png once before any layer is detached."""
     char_path = os.path.join(project_dir, "character.png")
@@ -555,7 +572,7 @@ def rebuild_character_layer(project_dir: str, rig: dict):
     else:
         final_rgb = orig_rgb
 
-    out_rgba = np.dstack([final_rgb, np.clip(new_a * 255.0, 0, 255).astype(np.uint8)])
+    out_rgba = _clean_rgba_for_png(np.dstack([final_rgb, np.clip(new_a * 255.0, 0, 255).astype(np.uint8)]))
     Image.fromarray(out_rgba, "RGBA").save(char_path)
 
 
@@ -610,7 +627,7 @@ def commit_detach_layer(
     layer_id = f"layer_{int(time.time() * 1000) % 1000000}"
 
     # Extract 100% ORIGINAL pixels (zero generative drift!) with crisp soft anti-aliased alpha
-    layer_rgba = np.dstack([src_rgb, np.clip(mask * 255.0, 0, 255).astype(np.uint8)])
+    layer_rgba = _clean_rgba_for_png(np.dstack([src_rgb, np.clip(mask * 255.0, 0, 255).astype(np.uint8)]))
     file_rel = f"layers/{layer_id}.png"
     mask_rel = f"layers/{layer_id}_mask.png"
     Image.fromarray(layer_rgba, "RGBA").save(os.path.join(project_dir, file_rel))
@@ -711,7 +728,7 @@ def refine_layer_mask(project_dir: str, layer_id: str, mask_png_bytes: bytes) ->
     mask = np.clip(cv2.GaussianBlur(m_raw, (0, 0), 0.75), 0.0, 1.0)
     mask_u8 = np.clip(np.round(mask * 255.0), 0, 255).astype(np.uint8)
 
-    layer_rgba = np.dstack([src_rgb, mask_u8])
+    layer_rgba = _clean_rgba_for_png(np.dstack([src_rgb, mask_u8]))
     file_rel = target.get("file") or f"layers/{layer_id}.png"
     mask_rel = target.get("maskFile") or f"layers/{layer_id}_mask.png"
     Image.fromarray(layer_rgba, "RGBA").save(os.path.join(project_dir, file_rel))
@@ -776,6 +793,7 @@ def import_png_layer(
 
     file_rel = f"layers/{layer_id}.png"
     mask_rel = f"layers/{layer_id}_mask.png"
+    rgba = _clean_rgba_for_png(rgba)
     Image.fromarray(rgba, "RGBA").save(os.path.join(project_dir, file_rel))
     Image.fromarray(mask_u8, "L").save(os.path.join(project_dir, mask_rel))
 

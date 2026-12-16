@@ -92,6 +92,58 @@ class TestKaneMotionStandalone(unittest.TestCase):
         res = we_scene_exporter._discover_steam_we_dirs()
         self.assertIsInstance(res, list)
 
+    def test_we_scene_export_compressed_tex(self):
+        import struct
+        import numpy as np
+        import we_scene_exporter
+
+        pdir = self._create_mock_project("Test_WE_Scene")
+        # Create source.jpg and a character with transparent margins containing noisy RGB
+        Image.new("RGB", (128, 96), (22, 34, 52)).save(os.path.join(pdir, "source.jpg"))
+        rng = np.random.default_rng(42)
+        char_arr = rng.integers(0, 255, (96, 128, 4), dtype=np.uint8)
+        char_arr[:, :, 3] = 0
+        char_arr[30:66, 44:84, 3] = 255
+        Image.fromarray(char_arr, "RGBA").save(os.path.join(pdir, "character.png"))
+
+        self.server._ACTIVE_SLUG = "Test_WE_Scene"
+
+        for quality, expected_bg_fmt in (("optimized", 2), ("lossless", 13)):
+            r = self.client.post(
+                "/api/export-scene",
+                json={"title": f"Compact_{quality}", "settings": {}, "installToWe": False, "texQuality": quality},
+            )
+            self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+            data = r.get_json()
+            self.assertTrue(data["ok"])
+            self.assertEqual(data["texQuality"], quality)
+            self.assertIn("sizeMb", data)
+
+            bg_tex = os.path.join(data["exportDir"], "materials", "background.tex")
+            ch_tex = os.path.join(data["exportDir"], "materials", "character.tex")
+            for tex_p, exp_fmt in ((bg_tex, expected_bg_fmt), (ch_tex, 13)):
+                with open(tex_p, "rb") as f:
+                    raw = f.read()
+                self.assertEqual(raw[0:9], b"TEXV0005\x00")
+                self.assertEqual(raw[9:18], b"TEXI0001\x00")
+                fmt, flags, tw, th, iw, ih, _ = struct.unpack_from("<7I", raw, 18)
+                self.assertEqual(fmt, 0)
+                self.assertEqual((iw, ih), (128, 96))
+                self.assertEqual((tw, th), (128, 128))
+                self.assertEqual(raw[46:55], b"TEXB0003\x00")
+                img_cnt, free_fmt = struct.unpack_from("<Ii", raw, 55)
+                mip_cnt, mw, mh, is_lz4, dec_sz, cmp_sz = struct.unpack_from("<6I", raw, 63)
+                self.assertEqual((img_cnt, free_fmt, mip_cnt, mw, mh, is_lz4, dec_sz), (1, exp_fmt, 1, 128, 96, 0, 0))
+                payload = raw[87 : 87 + cmp_sz]
+                self.assertEqual(len(payload), cmp_sz)
+                decoded = Image.open(io.BytesIO(payload))
+                self.assertEqual(decoded.size, (128, 96))
+                if tex_p == ch_tex:
+                    # Far-transparent corner pixel RGB must be zeroed cleanly
+                    self.assertEqual(decoded.convert("RGBA").getpixel((0, 0)), (0, 0, 0, 0))
+                    # Visible center pixel stays intact
+                    self.assertEqual(decoded.convert("RGBA").getpixel((64, 48))[3], 255)
+
 
 if __name__ == "__main__":
     unittest.main()

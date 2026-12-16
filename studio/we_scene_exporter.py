@@ -8,6 +8,7 @@ exact Studio custom GLSL/HLSL shaders (effects/live2d_bg & effects/live2d_char):
   - Custom native WE effects with live Inspector sliders directly inside Wallpaper Engine Editor!
 """
 
+import io
 import json
 import math
 import os
@@ -196,22 +197,112 @@ def _pad_pow2_gray(gray: np.ndarray) -> tuple[np.ndarray, int, int, int, int]:
     return np.ascontiguousarray(padded, dtype=np.uint8), tw, th, w, h
 
 
-def write_we_tex_rgba(rgba: np.ndarray, out_tex_path: str, transparent_pad: bool = False):
-    """Write native Wallpaper Engine TEXV0005/TEXI0001/TEXB0003 uncompressed RGBA8888 .tex + .tex-json."""
-    padded, tw, th, iw, ih = _pad_pow2_rgba(rgba, transparent_pad=transparent_pad)
-    raw = padded.tobytes()
-    raw_len = len(raw)
-    header = (
-        b"TEXV0005\x00"
-        + b"TEXI0001\x00"
-        + struct.pack("<7I", 0, 2, tw, th, iw, ih, 0xFF000000)
-        + b"TEXB0003\x00"
-        + struct.pack("<Ii6I", 1, -1, 1, tw, th, 0, raw_len, raw_len)
-    )
+def _clean_transparent_rgb(rgba: np.ndarray, bleed_px: int | None = None) -> np.ndarray:
+    """Zero out invisible RGB pixels strictly outside a bleed margin around alpha > 0.
+    Eliminates megabytes of incompressible hidden RGB noise while preserving clean bilinear edges."""
+    if rgba.ndim != 3 or rgba.shape[2] < 4:
+        return rgba
+    alpha = rgba[:, :, 3]
+    if int(alpha.min()) > 0:
+        return rgba
+    if int(alpha.max()) == 0:
+        return np.zeros_like(rgba)
+    if bleed_px is None:
+        h, w = alpha.shape[:2]
+        bleed_px = max(5, int(round(6.0 * max(h, w) / 1080.0)))
+    k = bleed_px * 2 + 1
+    keep = cv2.dilate((alpha > 0).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))) > 0
+    out = rgba.copy()
+    out[~keep, :3] = 0
+    return out
+
+
+def _mask_pow2_size(w: int, h: int, max_dim: int = 1024) -> tuple[int, int]:
+    """Select an optimal power-of-2 resolution (<= max_dim) preserving rough aspect ratio for GPU masks/depth."""
+    if w <= 4 and h <= 4:
+        return w, h
+    aspect = float(w) / max(1.0, float(h))
+    if aspect >= 1.25:
+        tw, th = max_dim, max(256, max_dim // 2)
+    elif aspect <= 0.80:
+        tw, th = max(256, max_dim // 2), max_dim
+    else:
+        tw, th = max_dim, max_dim
+    tw = min(tw, _next_pow2(max(4, w)))
+    th = min(th, _next_pow2(max(4, h)))
+    return tw, th
+
+
+def _resize_mask(arr: np.ndarray, max_dim: int = 1024) -> np.ndarray:
+    h, w = arr.shape[:2]
+    tw, th = _mask_pow2_size(w, h, max_dim=max_dim)
+    if w == tw and h == th:
+        return np.ascontiguousarray(arr, dtype=np.uint8)
+    interp = cv2.INTER_AREA if (tw < w or th < h) else cv2.INTER_LINEAR
+    return np.ascontiguousarray(cv2.resize(arr, (tw, th), interpolation=interp), dtype=np.uint8)
+
+
+def write_we_tex_rgba(
+    rgba: np.ndarray,
+    out_tex_path: str,
+    transparent_pad: bool = False,
+    codec: str = "png",
+    jpeg_quality: int = 94,
+    opaque_rgb: bool = False,
+):
+    """Write native Wallpaper Engine TEXV0005/TEXI0001/TEXB0003 RGBA8888 .tex + .tex-json.
+    Supports native WE FreeImage PNG (free_fmt=13, 100% lossless) and JPEG (free_fmt=2) compression."""
+    arr = np.ascontiguousarray(rgba, dtype=np.uint8)
+    if transparent_pad and arr.ndim == 3 and arr.shape[2] == 4:
+        arr = _clean_transparent_rgb(arr)
+
+    ih, iw = arr.shape[:2]
+    tw, th = _next_pow2(iw), _next_pow2(ih)
+
+    if codec == "jpeg":
+        rgb = arr[:, :, :3] if arr.ndim == 3 and arr.shape[2] >= 3 else arr
+        buf = io.BytesIO()
+        Image.fromarray(rgb, "RGB").save(
+            buf, format="JPEG", quality=int(jpeg_quality), subsampling=0, optimize=True
+        )
+        payload = buf.getvalue()
+        header = (
+            b"TEXV0005\x00"
+            + b"TEXI0001\x00"
+            + struct.pack("<7I", 0, 2, tw, th, iw, ih, 0xFF000000)
+            + b"TEXB0003\x00"
+            + struct.pack("<Ii6I", 1, 2, 1, iw, ih, 0, 0, len(payload))
+        )
+    elif codec == "png":
+        buf = io.BytesIO()
+        if opaque_rgb and arr.ndim == 3 and arr.shape[2] >= 3:
+            Image.fromarray(arr[:, :, :3], "RGB").save(buf, format="PNG", compress_level=6)
+        else:
+            Image.fromarray(arr, "RGBA").save(buf, format="PNG", compress_level=6)
+        payload = buf.getvalue()
+        header = (
+            b"TEXV0005\x00"
+            + b"TEXI0001\x00"
+            + struct.pack("<7I", 0, 2, tw, th, iw, ih, 0xFF000000)
+            + b"TEXB0003\x00"
+            + struct.pack("<Ii6I", 1, 13, 1, iw, ih, 0, 0, len(payload))
+        )
+    else:
+        padded, tw, th, iw, ih = _pad_pow2_rgba(arr, transparent_pad=transparent_pad)
+        payload = padded.tobytes()
+        raw_len = len(payload)
+        header = (
+            b"TEXV0005\x00"
+            + b"TEXI0001\x00"
+            + struct.pack("<7I", 0, 2, tw, th, iw, ih, 0xFF000000)
+            + b"TEXB0003\x00"
+            + struct.pack("<Ii6I", 1, -1, 1, tw, th, 0, raw_len, raw_len)
+        )
+
     os.makedirs(os.path.dirname(out_tex_path), exist_ok=True)
     with open(out_tex_path, "wb") as f:
         f.write(header)
-        f.write(raw)
+        f.write(payload)
     tex_meta = {"clampuvs": True, "format": "rgba8888", "nomip": True}
     if tw != iw or th != ih:
         tex_meta["nonpoweroftwo"] = True
@@ -517,7 +608,14 @@ def _write_custom_sakura_particles(dest_dir: str, W: int, H: int, theme: str, su
         json.dump(fg_sys, f, indent=2)
 
 
-def _write_image_model_and_material(dest_dir: str, tex_name: str, rgba: np.ndarray, blending: str = "translucent"):
+def _write_image_model_and_material(
+    dest_dir: str,
+    tex_name: str,
+    rgba: np.ndarray,
+    blending: str = "translucent",
+    codec: str = "png",
+    opaque_rgb: bool = False,
+):
     """Create materials/<tex_name>.tex, materials/<tex_name>.json, and models/<tex_name>.json."""
     mat_dir = os.path.join(dest_dir, "materials")
     mod_dir = os.path.join(dest_dir, "models")
@@ -525,7 +623,13 @@ def _write_image_model_and_material(dest_dir: str, tex_name: str, rgba: np.ndarr
     os.makedirs(mod_dir, exist_ok=True)
 
     ih, iw = rgba.shape[:2]
-    write_we_tex_rgba(rgba, os.path.join(mat_dir, f"{tex_name}.tex"), transparent_pad=(blending == "translucent"))
+    write_we_tex_rgba(
+        rgba,
+        os.path.join(mat_dir, f"{tex_name}.tex"),
+        transparent_pad=(blending == "translucent"),
+        codec=codec,
+        opaque_rgb=opaque_rgb,
+    )
 
     mat_json = {
         "passes": [
@@ -782,6 +886,7 @@ def export_we_scene(
     settings: dict,
     install_to_we: bool = True,
     target_res: str = "auto",
+    tex_quality: str = "optimized",
 ) -> dict:
     """
     Export the active KaneMotion project as a 100% NATIVE Wallpaper Engine Scene ("type": "scene")
@@ -847,18 +952,43 @@ def export_we_scene(
         bg_flow_rgba[:, :, 3] = 128
 
     # 1. Write core RGBA image layers (.tex + material + model)
-    _write_image_model_and_material(dest_dir, "background", bg_rgba, blending="normal")
-    _write_image_model_and_material(dest_dir, "character", char_rgba, blending="translucent")
+    # Use high-fidelity JPEG (Q94 4:4:4) for opaque background in "optimized" mode, or 100% lossless PNG in "lossless" mode.
+    # Translucent layers (character, extra layers) always use 100% lossless PNG with zeroed invisible RGB!
+    tq = str(tex_quality or "optimized").strip().lower()
+    bg_codec = "png" if tq == "lossless" else "jpeg"
+    _write_image_model_and_material(dest_dir, "background", bg_rgba, blending="normal", codec=bg_codec, opaque_rgb=True)
+    _write_image_model_and_material(dest_dir, "character", char_rgba, blending="translucent", codec="png")
 
-    # 2. Write all Studio auxiliary maps directly as native .tex!
-    write_we_tex_r8(depth_bg, os.path.join(masks_dir, "depth_bg.tex"))
-    write_we_tex_rgba(bg_masks, os.path.join(masks_dir, "bg_masks.tex"))
-    write_we_tex_r8(depth_char, os.path.join(masks_dir, "depth_char.tex"))
-    write_we_tex_rgba(char_masks, os.path.join(masks_dir, "char_masks.tex"))
-    write_we_tex_rgba(char_parts, os.path.join(masks_dir, "char_parts.tex"))
-    write_we_tex_rgba(blink_atlas, os.path.join(masks_dir, "eyes_blink_atlas.tex"))
-    write_we_tex_rgba(hair_flow_rgba, os.path.join(masks_dir, "hair_flow.tex"))
-    write_we_tex_rgba(bg_flow_rgba, os.path.join(masks_dir, "bg_flow.tex"))
+    # 2. Write all Studio auxiliary maps directly as compact native .tex (power-of-2 <= 1024px for GPU masks & depth)!
+    depth_bg_opt = _resize_mask(depth_bg, max_dim=1024)
+    depth_char_opt = _resize_mask(depth_char, max_dim=1024)
+    bg_masks_opt = np.zeros((4, 4, 4), dtype=np.uint8) if int(bg_masks.max()) == 0 else _resize_mask(bg_masks, max_dim=1024)
+    char_masks_opt = np.zeros((4, 4, 4), dtype=np.uint8) if int(char_masks.max()) == 0 else _resize_mask(char_masks, max_dim=1024)
+    char_parts_opt = np.zeros((4, 4, 4), dtype=np.uint8) if (not has_parts or int(char_parts.max()) == 0) else _resize_mask(char_parts, max_dim=1024)
+    if has_hair_flow and int(hair_flow_rgba[:, :, 2].max()) > 0:
+        hair_flow_opt = _resize_mask(hair_flow_rgba, max_dim=1024)
+    else:
+        hair_flow_opt = np.zeros((4, 4, 4), dtype=np.uint8)
+        hair_flow_opt[:, :, 0] = 128
+        hair_flow_opt[:, :, 1] = 255
+        hair_flow_opt[:, :, 3] = 255
+    if has_bg_flow and (int(bg_flow_rgba[:, :, 2].max()) > 0 or int(bg_flow_rgba[:, :, 3].max()) > 128):
+        bg_flow_opt = _resize_mask(bg_flow_rgba, max_dim=1024)
+    else:
+        bg_flow_opt = np.zeros((4, 4, 4), dtype=np.uint8)
+        bg_flow_opt[:, :, 0] = 128
+        bg_flow_opt[:, :, 1] = 128
+        bg_flow_opt[:, :, 2] = 0
+        bg_flow_opt[:, :, 3] = 128
+
+    write_we_tex_r8(depth_bg_opt, os.path.join(masks_dir, "depth_bg.tex"))
+    write_we_tex_rgba(bg_masks_opt, os.path.join(masks_dir, "bg_masks.tex"), codec="png")
+    write_we_tex_r8(depth_char_opt, os.path.join(masks_dir, "depth_char.tex"))
+    write_we_tex_rgba(char_masks_opt, os.path.join(masks_dir, "char_masks.tex"), codec="png")
+    write_we_tex_rgba(char_parts_opt, os.path.join(masks_dir, "char_parts.tex"), codec="png")
+    write_we_tex_rgba(blink_atlas, os.path.join(masks_dir, "eyes_blink_atlas.tex"), codec="png", opaque_rgb=bool(blink_meta))
+    write_we_tex_rgba(hair_flow_opt, os.path.join(masks_dir, "hair_flow.tex"), codec="png")
+    write_we_tex_rgba(bg_flow_opt, os.path.join(masks_dir, "bg_flow.tex"), codec="png")
 
     # 3. Assemble Exact Studio Uniforms + Rig Constants & Write our 2 Native Custom WE Shaders!
     theme = str(settings.get("fxTheme", "sakura"))
@@ -1419,6 +1549,12 @@ def export_we_scene(
                 with open(inst_proj_path, "w", encoding="utf-8") as fh:
                     json.dump(inst_proj, fh, indent=2, ensure_ascii=False)
 
+    total_bytes = sum(
+        os.path.getsize(os.path.join(dp, fn))
+        for dp, _, fns in os.walk(dest_dir)
+        for fn in fns
+    )
+
     return {
         "exportDir": dest_dir,
         "scenePath": os.path.join(dest_dir, "scene.json"),
@@ -1429,4 +1565,6 @@ def export_we_scene(
         "sceneHeight": int(scene_h),
         "sourceWidth": int(W),
         "sourceHeight": int(H),
+        "sizeMb": round(total_bytes / (1024 * 1024), 2),
+        "texQuality": tq,
     }

@@ -6152,6 +6152,8 @@
   const selExportFormat = document.getElementById("selExportFormat");
   const selExportRes = document.getElementById("selExportRes");
   const wrapExportRes = document.getElementById("wrapExportRes");
+  const selExportQuality = document.getElementById("selExportQuality");
+  const wrapExportQuality = document.getElementById("wrapExportQuality");
   const wrapInstallToWe = document.getElementById("wrapInstallToWe");
 
   function predictAutoWeRes(w, h) {
@@ -6179,6 +6181,7 @@
       const isScene = selExportFormat.value === "scene";
       if (wrapInstallToWe) wrapInstallToWe.style.display = isScene ? "" : "none";
       if (wrapExportRes) wrapExportRes.style.display = isScene ? "" : "none";
+      if (wrapExportQuality) wrapExportQuality.style.display = isScene ? "" : "none";
     });
   }
   document.getElementById("btnExport").addEventListener("click", () => {
@@ -6588,6 +6591,7 @@
     const title = document.getElementById("inpExportTitle").value.trim() || "KaneMotion Wallpaper";
     const fmt = selExportFormat ? selExportFormat.value : "scene";
     const targetRes = selExportRes ? selExportRes.value : "auto";
+    const texQuality = selExportQuality ? selExportQuality.value : "optimized";
     const installToWe = document.getElementById("chkInstallToWe") ? document.getElementById("chkInstallToWe").checked : true;
     const btn = document.getElementById("btnConfirmExport");
     btn.disabled = true;
@@ -6605,7 +6609,7 @@
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, settings: state, installToWe, targetRes }),
+        body: JSON.stringify({ title, settings: state, installToWe, targetRes, texQuality }),
       });
       const data = await apiJson(res);
       if (!res.ok) throw new Error(data.error || "Échec export");
@@ -6623,8 +6627,9 @@
           `Prêt à ouvrir directement dans <strong>Photoshop</strong>, <strong>Krita</strong>, <strong>Photopea</strong> ou <strong>GIMP</strong> !`;
       } else if (fmt === "scene") {
         const resTag = (data.sceneWidth && data.sceneHeight) ? ` • <strong>${data.sceneWidth}×${data.sceneHeight}</strong>` : "";
+        const sizeTag = (data.sizeMb != null) ? ` • <strong>${data.sizeMb} Mo</strong>` : "";
         let html =
-          `<strong>Scène Native Wallpaper Engine exportée !</strong> (${data.layersCount} calques, ${data.blinkStages} étapes paupières LivePortrait${resTag})<br>` +
+          `<strong>Scène Native Wallpaper Engine exportée !</strong> (${data.layersCount} calques, ${data.blinkStages} étapes paupières LivePortrait${resTag}${sizeTag})<br>` +
           `Dossier export : <code>${data.exportDir}</code><br>`;
         if (data.installedWeDir) {
           html += `Installé dans WE Editor : <code>${data.installedWeDir}</code><br>` +
