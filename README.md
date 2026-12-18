@@ -7,7 +7,7 @@
 <p align="center"><strong>Transformez n'importe quelle illustration statique en fond d'écran animé interactif 60 FPS — 100 % en local grâce à l'IA.</strong></p>
 
 > ### ⬇️ Téléchargement rapide (Windows 10 / 11 — 0 prérequis)
-> **[Télécharger KaneMotion-Setup-1.0.0.exe (12 Mo)](https://github.com/Kaynegiordano/KaneMotion/releases/latest/download/KaneMotion-Setup-1.0.0.exe)** — installe automatiquement Python 3.12 portable, PyTorch (CUDA/CPU) et tous les modèles IA.  
+> **[Télécharger KaneMotion-Setup-1.0.1.exe (12 Mo)](https://github.com/Kaynegiordano/KaneMotion/releases/latest/download/KaneMotion-Setup-1.0.1.exe)** — installe automatiquement Python 3.12 portable, PyTorch (CUDA/CPU) et tous les modèles IA.  
 > Toutes les versions : **[GitHub Releases](https://github.com/Kaynegiordano/KaneMotion/releases)**
 
 KaneMotion sépare automatiquement le personnage du décor, reconstruit l'arrière-plan manquant, calcule la profondeur 3D et les cartes de normales, synthétise un rig facial neuronal (clignements 4 étapes & regard vivant) et vous laisse sculpter chaque mouvement en temps réel dans un studio WebGL.
