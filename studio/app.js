@@ -757,6 +757,17 @@
         color += uSunTint * lightMask * uSunbeams * 0.07;
       }
 
+      // Soft Staggered Twinkle & Warm Halo on Painted Background Lights (Fairy lights, bokeh, candles, lanterns!)
+      if (lightMask > 0.01 && (uSparkle > 0.005 || uSunbeams > 0.005) && uViewMode != 2) {
+        float twPhase = noise(cuv * vec2(18.0, 12.0)) * 6.2831853;
+        float twA = 0.5 + 0.5 * sin(((uLoopMode == 1) ? (uLoopPhase * 6.2831853 * 2.0) : (uTime * 1.45)) + twPhase);
+        float twB = 0.5 + 0.5 * sin(((uLoopMode == 1) ? (uLoopPhase * 6.2831853 * 3.0) : (uTime * 2.35)) - twPhase * 1.37 + 1.1);
+        float bgTwinkle = 0.32 + 0.68 * (twA * 0.62 + twB * 0.38);
+        float bgLuma = dot(color, vec3(0.299, 0.587, 0.114));
+        vec3 warmHalo = mix(color * 1.35 + vec3(0.14, 0.08, 0.02), uSunTint, 0.36);
+        color += warmHalo * lightMask * bgTwinkle * (0.10 + 0.24 * bgLuma) * clamp(uSparkle * 0.85 + uSunbeams * 0.22 + uAudio * 0.25, 0.0, 1.4);
+      }
+
       // Diamond Starlight Glints on Water Reflections & Painted BG Sparkles
       if (uSparkle > 0.005 && uViewMode != 2) {
         color += evalBgDiamondSparkle(cuv, isWater, flowStr, m.b, uLoopPhase * 6.2831853);
@@ -970,8 +981,12 @@
       vec2 pRel = (rel - vec2(0.5, 0.52)) / vec2(0.42, 0.43);
       float flowW = 1.0 - smoothstep(0.55, 0.98, length(pRel));
 
-      // Blend smoothly between eye-shift (upper face) and mouth-shift (lower face) for pixel-exact alignment!
-      float lowerT = smoothstep(0.42, 0.72, rel.y);
+      // Blend smoothly between eye-shift (upper face) and mouth-shift (lower face) along true anatomical face axis!
+      vec2 eyeMidP = (uEyeL.xy + uEyeR.xy) * 0.5;
+      float interP = max(20.0, length(uEyeR.xy - uEyeL.xy));
+      vec2 eYp = vec2(-uEyeAngle.y, uEyeAngle.x);
+      float localFaceY = dot(uv * uImageSize - eyeMidP, eYp) / interP;
+      float lowerT = smoothstep(0.10, 0.85, localFaceY);
       vec2 avgYawShift = mix(uPoseShifts.xy, uMouthShifts.xy, lowerT);
       vec2 avgPitchShift = mix(uPoseShifts.zw, uMouthShifts.zw, lowerT);
 
@@ -996,46 +1011,64 @@
       if (uSmile < 0.005 && uMouthOpen < 0.005 && abs(uEyebrow) < 0.005) return baseColor;
 
       vec3 outCol = baseColor;
+      vec2 eX = uEyeAngle;
+      vec2 eY = vec2(-uEyeAngle.y, uEyeAngle.x);
+      vec2 eyeMid = (uEyeL.xy + uEyeR.xy) * 0.5;
+      float inter = max(20.0, length(uEyeR.xy - uEyeL.xy));
 
-      // Mouth / Smile expressions aligned cleanly to mouthOffsetPx (strictly lower face!)
+      // Mouth / Smile expressions aligned cleanly to mouthOffsetPx along true anatomical face axes!
       if (uSmile > 0.005 || uMouthOpen > 0.005) {
         vec2 nPxM = uv * uImageSize - mouthOffsetPx;
         vec2 relM = (nPxM - uExprRect.xy) / uExprRect.zw;
-        if (relM.x > 0.0 && relM.x < 1.0 && relM.y > 0.35 && relM.y < 1.0) {
-          float rx = clamp(relM.x, 0.004, 0.996);
-          float ry = clamp(relM.y, 0.004, 0.996);
-          vec3 origM = texture2D(uChar, clamp(nPxM / uImageSize, 0.001, 0.999)).rgb;
-          float mMask = smoothstep(0.08, 0.25, relM.x) * (1.0 - smoothstep(0.75, 0.92, relM.x))
-                      * smoothstep(0.44, 0.62, relM.y) * (1.0 - smoothstep(0.88, 0.98, relM.y));
-          vec3 dM = vec3(0.0);
-          if (uSmile > 0.005) {
-            vec3 sCol = texture2D(uExprAtlas, vec2((0.0 + rx) / uExprFrames, ry)).rgb;
-            dM += (sCol - origM) * clamp(uSmile, 0.0, 1.0);
+        if (relM.x > 0.0 && relM.x < 1.0 && relM.y > 0.0 && relM.y < 1.0) {
+          vec2 dMVec = nPxM - eyeMid;
+          float lxM = dot(dMVec, eX) / inter;
+          float lyM = dot(dMVec, eY) / inter;
+          float mMask = (1.0 - smoothstep(0.55, 0.98, abs(lxM)))
+                      * smoothstep(0.28, 0.62, lyM) * (1.0 - smoothstep(1.18, 1.52, lyM))
+                      * smoothstep(0.02, 0.12, relM.x) * (1.0 - smoothstep(0.88, 0.98, relM.x))
+                      * smoothstep(0.02, 0.12, relM.y) * (1.0 - smoothstep(0.88, 0.98, relM.y));
+          if (mMask > 0.002) {
+            float rx = clamp(relM.x, 0.004, 0.996);
+            float ry = clamp(relM.y, 0.004, 0.996);
+            vec3 origM = texture2D(uChar, clamp(nPxM / uImageSize, 0.001, 0.999)).rgb;
+            vec3 dM = vec3(0.0);
+            if (uSmile > 0.005) {
+              vec3 sCol = texture2D(uExprAtlas, vec2((0.0 + rx) / uExprFrames, ry)).rgb;
+              dM += (sCol - origM) * clamp(uSmile, 0.0, 1.0);
+            }
+            if (uMouthOpen > 0.005) {
+              vec3 oCol = texture2D(uExprAtlas, vec2((1.0 + rx) / uExprFrames, ry)).rgb;
+              dM += (oCol - origM) * clamp(uMouthOpen, 0.0, 1.0);
+            }
+            outCol = clamp(outCol + dM * mMask, 0.0, 1.0);
           }
-          if (uMouthOpen > 0.005) {
-            vec3 oCol = texture2D(uExprAtlas, vec2((1.0 + rx) / uExprFrames, ry)).rgb;
-            dM += (oCol - origM) * clamp(uMouthOpen, 0.0, 1.0);
-          }
-          outCol = clamp(outCol + dM * mMask, 0.0, 1.0);
         }
       }
 
-      // Eyebrow expressions aligned cleanly to eyeOffsetPx (strictly upper face!)
+      // Eyebrow expressions aligned cleanly to eyeOffsetPx along true anatomical face axes!
       if (abs(uEyebrow) > 0.005) {
         vec2 nPxE = uv * uImageSize - eyeOffsetPx;
         vec2 relE = (nPxE - uExprRect.xy) / uExprRect.zw;
-        if (relE.x > 0.0 && relE.x < 1.0 && relE.y > 0.0 && relE.y < 0.52) {
-          float rx = clamp(relE.x, 0.004, 0.996);
-          float ry = clamp(relE.y, 0.004, 0.996);
-          vec3 origE = texture2D(uChar, clamp(nPxE / uImageSize, 0.001, 0.999)).rgb;
-          float bMask = smoothstep(0.06, 0.20, relE.x) * (1.0 - smoothstep(0.80, 0.94, relE.x))
-                      * smoothstep(0.04, 0.16, relE.y) * (1.0 - smoothstep(0.38, 0.50, relE.y));
-          if (uEyebrow > 0.005) {
-            vec3 buCol = texture2D(uExprAtlas, vec2((2.0 + rx) / uExprFrames, ry)).rgb;
-            outCol = clamp(outCol + (buCol - origE) * clamp(uEyebrow, 0.0, 1.0) * 0.78 * bMask, 0.0, 1.0);
-          } else {
-            vec3 bdCol = texture2D(uExprAtlas, vec2((3.0 + rx) / uExprFrames, ry)).rgb;
-            outCol = clamp(outCol + (bdCol - origE) * clamp(-uEyebrow, 0.0, 1.0) * 0.85 * bMask, 0.0, 1.0);
+        if (relE.x > 0.0 && relE.x < 1.0 && relE.y > 0.0 && relE.y < 1.0) {
+          vec2 dEVec = nPxE - eyeMid;
+          float lxE = dot(dEVec, eX) / inter;
+          float lyE = dot(dEVec, eY) / inter;
+          float bMask = (1.0 - smoothstep(0.75, 1.12, abs(lxE)))
+                      * smoothstep(-0.82, -0.52, lyE) * (1.0 - smoothstep(-0.08, 0.16, lyE))
+                      * smoothstep(0.02, 0.12, relE.x) * (1.0 - smoothstep(0.88, 0.98, relE.x))
+                      * smoothstep(0.02, 0.12, relE.y) * (1.0 - smoothstep(0.88, 0.98, relE.y));
+          if (bMask > 0.002) {
+            float rx = clamp(relE.x, 0.004, 0.996);
+            float ry = clamp(relE.y, 0.004, 0.996);
+            vec3 origE = texture2D(uChar, clamp(nPxE / uImageSize, 0.001, 0.999)).rgb;
+            if (uEyebrow > 0.005) {
+              vec3 buCol = texture2D(uExprAtlas, vec2((2.0 + rx) / uExprFrames, ry)).rgb;
+              outCol = clamp(outCol + (buCol - origE) * clamp(uEyebrow, 0.0, 1.0) * 0.78 * bMask, 0.0, 1.0);
+            } else {
+              vec3 bdCol = texture2D(uExprAtlas, vec2((3.0 + rx) / uExprFrames, ry)).rgb;
+              outCol = clamp(outCol + (bdCol - origE) * clamp(-uEyebrow, 0.0, 1.0) * 0.85 * bMask, 0.0, 1.0);
+            }
           }
         }
       }

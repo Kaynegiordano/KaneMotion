@@ -155,6 +155,116 @@ def _color_match_eye_region(gen_rgb: np.ndarray, ref_rgb: np.ndarray, ring_mask:
     return np.clip(out, 0, 255)
 
 
+def _prepare_upright_space(rgb_in: np.ndarray, eyes: list, face_box=None):
+    """
+    If the detected face is significantly tilted or reclining (|eye_angle| > 18 deg),
+    rotate a generous square working canvas around the eye midpoint so LivePortrait
+    and the 203-pt landmark ONNX detector run on a 100% upright face, then map
+    every generated frame seamlessly back to original image coordinates in one warp.
+    """
+    H, W = rgb_in.shape[:2]
+    if eyes and len(eyes) >= 2:
+        ex0, ey0 = float(eyes[0]["cx"]), float(eyes[0]["cy"])
+        ex1, ey1 = float(eyes[1]["cx"]), float(eyes[1]["cy"])
+        inter = max(20.0, math.hypot(ex1 - ex0, ey1 - ey0))
+        mid_x, mid_y = (ex0 + ex1) * 0.5, (ey0 + ey1) * 0.5
+        eye_angle_deg = math.degrees(math.atan2(ey1 - ey0, ex1 - ex0))
+    else:
+        inter = min(W, H) * 0.08
+        mid_x, mid_y = W * 0.5, H * 0.25
+        eye_angle_deg = 0.0
+
+    if abs(eye_angle_deg) <= 18.0:
+        M_id = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+        return {
+            "rotated": False,
+            "angle_deg": eye_angle_deg,
+            "inter": inter,
+            "mid_orig": (mid_x, mid_y),
+            "mid_up": (mid_x, mid_y),
+            "rgb_up": rgb_in,
+            "eyes_up": eyes,
+            "face_box_up": face_box,
+            "M_orig_to_up": M_id,
+            "M_up_to_orig": M_id,
+        }
+
+    # Build a generous upright square canvas centered at the eye midpoint
+    S = int(round(max(640.0, inter * 8.5)))
+    S = S + (S % 2)
+    half_s = S * 0.5
+    rad = math.radians(eye_angle_deg)
+    c, s = math.cos(rad), math.sin(rad)
+
+    # M_orig_to_up maps original (x, y) -> upright (u, v) where eye line is (+1, 0)
+    M_o2u = np.array([
+        [ c,  s, half_s - (mid_x * c + mid_y * s)],
+        [-s,  c, half_s - (-mid_x * s + mid_y * c)],
+        [0.0, 0.0, 1.0],
+    ], dtype=np.float64)
+    # Exact inverse M_up_to_orig maps upright (u, v) -> original (x, y)
+    M_u2o = np.array([
+        [ c, -s, mid_x - (half_s * c - half_s * s)],
+        [ s,  c, mid_y - (half_s * s + half_s * c)],
+        [0.0, 0.0, 1.0],
+    ], dtype=np.float64)
+
+    rgb_up = cv2.warpAffine(
+        rgb_in, M_o2u[:2, :], (S, S),
+        flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE,
+    )
+
+    def _xform_pt(px, py, M):
+        return float(M[0, 0] * px + M[0, 1] * py + M[0, 2]), float(M[1, 0] * px + M[1, 1] * py + M[1, 2])
+
+    eyes_up = []
+    for e in (eyes or []):
+        ux, uy = _xform_pt(float(e["cx"]), float(e["cy"]), M_o2u)
+        e_copy = dict(e)
+        e_copy["cx"] = ux
+        e_copy["cy"] = uy
+        e_copy["angle"] = 0.0
+        eyes_up.append(e_copy)
+
+    face_box_up = None
+    if face_box is not None:
+        fx1, fy1, fx2, fy2 = [float(v) for v in face_box]
+        corners = [_xform_pt(x, y, M_o2u) for x in (fx1, fx2) for y in (fy1, fy2)]
+        us = [pt[0] for pt in corners]
+        vs = [pt[1] for pt in corners]
+        face_box_up = [min(us), min(vs), max(us), max(vs)]
+
+    print(f"[LivePortrait] Rotating tilted face ({eye_angle_deg:+.1f} deg) to upright {S}x{S} canvas for clean neural synthesis")
+    return {
+        "rotated": True,
+        "angle_deg": eye_angle_deg,
+        "inter": inter,
+        "mid_orig": (mid_x, mid_y),
+        "mid_up": (half_s, half_s),
+        "rgb_up": rgb_up,
+        "eyes_up": eyes_up,
+        "face_box_up": face_box_up,
+        "M_orig_to_up": M_o2u,
+        "M_up_to_orig": M_u2o,
+    }
+
+
+def _roi_from_upright_box(u0: float, v0: float, u1: float, v1: float, M_u2o: np.ndarray, W: int, H: int):
+    """Map an upright ROI rectangle to an integer full-image bounding box [x0, y0, x1, y1]."""
+    corners = [
+        (M_u2o[0, 0] * u + M_u2o[0, 1] * v + M_u2o[0, 2],
+         M_u2o[1, 0] * u + M_u2o[1, 1] * v + M_u2o[1, 2])
+        for u in (u0, u1) for v in (v0, v1)
+    ]
+    xs = [pt[0] for pt in corners]
+    ys = [pt[1] for pt in corners]
+    x0 = max(0, int(math.floor(min(xs))))
+    y0 = max(0, int(math.floor(min(ys))))
+    x1 = min(W, int(math.ceil(max(xs))))
+    y1 = min(H, int(math.ceil(max(ys))))
+    return x0, y0, max(x0 + 2, x1), max(y0 + 2, y1)
+
+
 def generate_liveportrait_blink_atlas(rgb_in: np.ndarray, eyes: list, face_box=None, num_frames: int = 4):
     """
     Generate a 4-stage neural LivePortrait blink atlas (25%, 52%, 78%, 100% closed)
@@ -171,13 +281,19 @@ def generate_liveportrait_blink_atlas(rgb_in: np.ndarray, eyes: list, face_box=N
     lp, lmk_runner = _get_engines()
     H, W = rgb_in.shape[:2]
 
-    # 1. Detect 203 facial landmarks & official LivePortrait 512x512 face crop
-    lmk_full = _detect_203_landmarks(rgb_in, face_box, eyes, lmk_runner)
-    crop_dct = crop_image(rgb_in, lmk_full, dsize=512, scale=2.3, vy_ratio=-0.125)
+    # 1. Upright alignment for tilted/reclining faces + 203 facial landmarks
+    up = _prepare_upright_space(rgb_in, eyes, face_box)
+    rgb_up = up["rgb_up"]
+    M_u2o = up["M_up_to_orig"]
+    inter = up["inter"]
+    mu, mv = up["mid_up"]
+
+    lmk_up = _detect_203_landmarks(rgb_up, up["face_box_up"], up["eyes_up"], lmk_runner)
+    crop_dct = crop_image(rgb_up, lmk_up, dsize=512, scale=2.3, vy_ratio=-0.125)
     img_crop_512 = crop_dct["img_crop"]
     img_crop_256 = cv2.resize(img_crop_512, (256, 256), interpolation=cv2.INTER_AREA)
-    lmk_crop = _transform_pts(lmk_full, M=crop_dct["M_o2c"])
-    M_c2o = crop_dct["M_c2o"]
+    lmk_crop = _transform_pts(lmk_up, M=crop_dct["M_o2c"])
+    M_c2o_full = M_u2o @ crop_dct["M_c2o"]
 
     # 2. Extract 3D appearance feature volume & canonical implicit keypoints ONCE
     I_s = lp.prepare_source(img_crop_256)
@@ -192,16 +308,11 @@ def generate_liveportrait_blink_atlas(rgb_in: np.ndarray, eyes: list, face_box=N
 
     # Build tight face-patch ROI in full image coords for the WebGL blink atlas
     if eyes and len(eyes) >= 2:
-        ex0, ey0 = float(eyes[0]["cx"]), float(eyes[0]["cy"])
-        ex1, ey1 = float(eyes[1]["cx"]), float(eyes[1]["cy"])
-        inter = max(20.0, math.hypot(ex1 - ex0, ey1 - ey0))
-        mid_x, mid_y = (ex0 + ex1) * 0.5, (ey0 + ey1) * 0.5
-        pad_x = inter * 1.15
-        pad_y = inter * 0.72
-        ax0 = max(0, int(math.floor(mid_x - pad_x)))
-        ay0 = max(0, int(math.floor(mid_y - pad_y)))
-        ax1 = min(W, int(math.ceil(mid_x + pad_x)))
-        ay1 = min(H, int(math.ceil(mid_y + pad_y)))
+        ax0, ay0, ax1, ay1 = _roi_from_upright_box(
+            mu - inter * 1.15, mv - inter * 0.72,
+            mu + inter * 1.15, mv + inter * 0.72,
+            M_u2o, W, H,
+        )
     else:
         ax0, ay0, ax1, ay1 = 0, 0, W, H
 
@@ -235,19 +346,15 @@ def generate_liveportrait_blink_atlas(rgb_in: np.ndarray, eyes: list, face_box=N
         ring_mask = np.maximum(ring_mask, rm)
 
     # 3. Synthesize 4 progressive neural blink stages via LivePortrait eye_retargeting_module!
-    # Map target eye_close_ratio smoothly from slightly closing -> half -> almost shut -> fully closed (0.0)
-    # Note: LivePortrait's eye retargeting reaches full firm closure around ratio 0.00..0.02
     stage_fracs = [0.30, 0.58, 0.82, 1.00]
     atlas_frames = []
     full_closed_img = rgb_in.copy()
 
     for idx, frac in enumerate(stage_fracs):
-        # Smoothly lower target ratio toward 0.0 (and slightly boost delta on final stage for guaranteed clean shut!)
         target_ratio = max(0.0, src_ratio * (1.0 - frac))
         combined_ratio = lp.calc_combined_eye_ratio([[target_ratio]], lmk_crop)
         eyes_delta = lp.retarget_eye(x_s, combined_ratio)
 
-        # Slight extra downward push on final stage so even narrow sultry eyes close 100% cleanly without a slit
         boost = 1.0 + (0.18 if frac >= 0.99 else 0.06 * frac)
         x_d = x_s + eyes_delta * boost
         x_d = lp.stitching(x_s, x_d)
@@ -255,9 +362,9 @@ def generate_liveportrait_blink_atlas(rgb_in: np.ndarray, eyes: list, face_box=N
         out_dct = lp.warp_decode(f_s, x_s, x_d)
         gen_512 = lp.parse_output(out_dct["out"])[0]  # 512x512 RGB uint8
 
-        # Warp 512x512 neural face back to full image coordinates using inverse crop matrix M_c2o
+        # Warp 512x512 upright neural face straight back to full image coordinates in one pass
         warped_full = cv2.warpAffine(
-            gen_512, M_c2o[:2, :], (W, H),
+            gen_512, M_c2o_full[:2, :], (W, H),
             flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE,
         )
         warped_roi = warped_full[ay0:ay1, ax0:ax1]
@@ -319,6 +426,8 @@ def generate_liveportrait_face_rig(rgb_in: np.ndarray, eyes: list, face_box=None
       3. face_pose_atlas.png  (5x3 3D head-rotation grid: Yaw [-10..+10 deg] x Pitch [-6.5..+6.5 deg])
       4. eyes_closed.png      (full-image closed-eyes fallback)
 
+    Automatically aligns tilted / reclining faces (|eye_angle| > 18 deg) to upright
+    coordinates before neural synthesis and warps outputs cleanly back to original image space.
     Returns dict with images + metadata for rig.json.
     """
     from src.utils.crop import crop_image, _transform_pts
@@ -328,13 +437,20 @@ def generate_liveportrait_face_rig(rgb_in: np.ndarray, eyes: list, face_box=None
     lp, lmk_runner = _get_engines()
     H, W = rgb_in.shape[:2]
 
-    # 1. Detect 203 landmarks & official LivePortrait 512x512 face crop
-    lmk_full = _detect_203_landmarks(rgb_in, face_box, eyes, lmk_runner)
-    crop_dct = crop_image(rgb_in, lmk_full, dsize=512, scale=2.3, vy_ratio=-0.125)
+    # 1. Upright alignment (handles horizontal / reclining / tilted faces cleanly!) + 203 landmarks
+    up = _prepare_upright_space(rgb_in, eyes, face_box)
+    rgb_up = up["rgb_up"]
+    M_o2u = up["M_orig_to_up"]
+    M_u2o = up["M_up_to_orig"]
+    inter = up["inter"]
+    mu, mv = up["mid_up"]
+
+    lmk_up = _detect_203_landmarks(rgb_up, up["face_box_up"], up["eyes_up"], lmk_runner)
+    crop_dct = crop_image(rgb_up, lmk_up, dsize=512, scale=2.3, vy_ratio=-0.125)
     img_crop_512 = crop_dct["img_crop"]
     img_crop_256 = cv2.resize(img_crop_512, (256, 256), interpolation=cv2.INTER_AREA)
-    lmk_crop = _transform_pts(lmk_full, M=crop_dct["M_o2c"])
-    M_c2o = crop_dct["M_c2o"]
+    lmk_crop = _transform_pts(lmk_up, M=crop_dct["M_o2c"])
+    M_c2o_full = M_u2o @ crop_dct["M_c2o"]
 
     # 2. Extract 3D appearance features & canonical implicit keypoints ONCE
     I_s = lp.prepare_source(img_crop_256)
@@ -356,30 +472,30 @@ def generate_liveportrait_face_rig(rgb_in: np.ndarray, eyes: list, face_box=None
     src_lip_ratio = float(c_s_lip[0, 0])
     print(f"[LivePortrait] Source ratios: eye={src_eye_ratio:.3f}, lip={src_lip_ratio:.3f}")
 
-    # Anchor geometry from detected eyes
-    if eyes and len(eyes) >= 2:
-        ex0, ey0 = float(eyes[0]["cx"]), float(eyes[0]["cy"])
-        ex1, ey1 = float(eyes[1]["cx"]), float(eyes[1]["cy"])
-        inter = max(20.0, math.hypot(ex1 - ex0, ey1 - ey0))
-        mid_x, mid_y = (ex0 + ex1) * 0.5, (ey0 + ey1) * 0.5
-    else:
-        inter = min(W, H) * 0.08
-        mid_x, mid_y = W * 0.5, H * 0.25
-
     def warp_to_roi(gen_512, x0, y0, x1, y1):
         warped_full = cv2.warpAffine(
-            gen_512, M_c2o[:2, :], (W, H),
+            gen_512, M_c2o_full[:2, :], (W, H),
             flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE,
         )
         return warped_full[y0:y1, x0:x1]
 
+    def roi_upright_coords(x0, y0, rw, rh):
+        """Return (lu, lv) upright coordinates for every pixel in original ROI [x0:x0+rw, y0:y0+rh]."""
+        yy, xx = np.mgrid[0:rh, 0:rw].astype(np.float32)
+        ox = xx + float(x0)
+        oy = yy + float(y0)
+        lu = M_o2u[0, 0] * ox + M_o2u[0, 1] * oy + M_o2u[0, 2]
+        lv = M_o2u[1, 0] * ox + M_o2u[1, 1] * oy + M_o2u[1, 2]
+        return lu, lv
+
     # =========================================================================
     # A) 4-STAGE NEURAL BLINK ATLAS (eyes_blink_atlas.png)
     # =========================================================================
-    bx0 = max(0, int(math.floor(mid_x - inter * 1.15)))
-    by0 = max(0, int(math.floor(mid_y - inter * 0.72)))
-    bx1 = min(W, int(math.ceil(mid_x + inter * 1.15)))
-    by1 = min(H, int(math.ceil(mid_y + inter * 0.72)))
+    bx0, by0, bx1, by1 = _roi_from_upright_box(
+        mu - inter * 1.15, mv - inter * 0.72,
+        mu + inter * 1.15, mv + inter * 0.72,
+        M_u2o, W, H,
+    )
     bw, bh = bx1 - bx0, by1 - by0
     ref_blink = rgb_in[by0:by1, bx0:bx1].astype(np.float32)
 
@@ -422,17 +538,16 @@ def generate_liveportrait_face_rig(rgb_in: np.ndarray, eyes: list, face_box=None
     # B) 4-FRAME NEURAL EXPRESSION ATLAS (face_expr_atlas.png)
     #    [0: Smile, 1: MouthOpen/Sigh, 2: BrowUp, 3: BrowIntense]
     # =========================================================================
-    ex_x0 = max(0, int(math.floor(mid_x - inter * 1.25)))
-    ex_y0 = max(0, int(math.floor(mid_y - inter * 0.85)))
-    ex_x1 = min(W, int(math.ceil(mid_x + inter * 1.25)))
-    ex_y1 = min(H, int(math.ceil(mid_y + inter * 1.55)))
+    ex_x0, ex_y0, ex_x1, ex_y1 = _roi_from_upright_box(
+        mu - inter * 1.25, mv - inter * 0.85,
+        mu + inter * 1.25, mv + inter * 1.55,
+        M_u2o, W, H,
+    )
     ew, eh = ex_x1 - ex_x0, ex_y1 - ex_y0
     ref_expr = rgb_in[ex_y0:ex_y1, ex_x0:ex_x1].astype(np.float32)
 
-    yy_e, xx_e = np.mgrid[0:eh, 0:ew].astype(np.float32)
-    face_cx_e = mid_x - ex_x0
-    face_cy_e = (mid_y + inter * 0.35) - ex_y0
-    d_face = np.hypot((xx_e - face_cx_e) / (inter * 1.08), (yy_e - face_cy_e) / (inter * 1.15))
+    lu_e, lv_e = roi_upright_coords(ex_x0, ex_y0, ew, eh)
+    d_face = np.hypot((lu_e - mu) / (inter * 1.08), (lv_e - (mv + inter * 0.35)) / (inter * 1.15))
     expr_mask = np.clip(1.0 - np.clip((d_face - 0.58) / 0.42, 0.0, 1.0), 0.0, 1.0)
     expr_mask = expr_mask * expr_mask * (3.0 - 2.0 * expr_mask)
     expr_ring = ((d_face >= 0.78) & (d_face <= 1.08)).astype(np.float32)
@@ -464,17 +579,17 @@ def generate_liveportrait_face_rig(rgb_in: np.ndarray, eyes: list, face_box=None
     # C) 5x3 NEURAL 3D HEAD-POSE GRID ATLAS (face_pose_atlas.png)
     #    Yaw in [-10, -5, 0, +5, +10] deg  x  Pitch in [-6.5, 0, +6.5] deg
     # =========================================================================
-    px0 = max(0, int(math.floor(mid_x - inter * 2.05)))
-    py0 = max(0, int(math.floor(mid_y - inter * 1.75)))
-    px1 = min(W, int(math.ceil(mid_x + inter * 2.05)))
-    py1 = min(H, int(math.ceil(mid_y + inter * 1.85)))
+    px0, py0, px1, py1 = _roi_from_upright_box(
+        mu - inter * 2.05, mv - inter * 1.75,
+        mu + inter * 2.05, mv + inter * 1.85,
+        M_u2o, W, H,
+    )
     pw, ph = px1 - px0, py1 - py0
     ref_pose = rgb_in[py0:py1, px0:px1].astype(np.float32)
 
-    # Smooth feather mask anchored safely inside tile edges so neck/hair blends invisibly!
-    yy_p, xx_p = np.mgrid[0:ph, 0:pw].astype(np.float32)
-    pcx, pcy = (mid_x - px0), (mid_y + inter * 0.15 - py0)
-    dp = np.hypot((xx_p - pcx) / (pw * 0.44), (yy_p - pcy) / (ph * 0.45))
+    # Smooth feather mask anchored safely inside anatomical head ellipse so neck/hair blends invisibly!
+    lu_p, lv_p = roi_upright_coords(px0, py0, pw, ph)
+    dp = np.hypot((lu_p - mu) / (inter * 1.80), (lv_p - (mv + inter * 0.15)) / (inter * 1.62))
     pose_mask = np.clip(1.0 - np.clip((dp - 0.56) / 0.42, 0.0, 1.0), 0.0, 1.0)
     pose_mask = pose_mask * pose_mask * (3.0 - 2.0 * pose_mask)
     pose_ring = ((dp >= 0.72) & (dp <= 0.98)).astype(np.float32)
@@ -487,7 +602,7 @@ def generate_liveportrait_face_rig(rgb_in: np.ndarray, eyes: list, face_box=None
     yaws = [-10.0, -5.0, 0.0, 5.0, 10.0]
     pitches = [-6.5, 0.0, 6.5]
 
-    # Measure exact eye & mouth pixel shifts at max yaw & max pitch for ZERO-GHOSTING flow-aligned interpolation!
+    # Measure exact eye & mouth pixel shifts at max yaw & max pitch in original image coords!
     src_eye_mid_512 = np.mean(lmk_crop[[0, 12, 24, 36]], axis=0)
     src_mouth_mid_512 = np.mean(lmk_crop[[48, 66, 90, 102]], axis=0)
     yaw_eye_shift_px = [0.0, 0.0]
@@ -507,22 +622,22 @@ def generate_liveportrait_face_rig(rgb_in: np.ndarray, eyes: list, face_box=None
                 x_d = lp.stitching(x_s, x_d)
                 gen_512 = lp.parse_output(lp.warp_decode(f_s, x_s, x_d)["out"])[0]
 
-                # Track exact eye & mouth displacement at extremes (+10 yaw, +6.5 pitch)
+                # Track exact eye & mouth displacement at extremes (+10 yaw, +6.5 pitch) in original coords
                 if c_idx == 4 and r_idx == 1:
                     lmk_y = lmk_runner.run(gen_512, lmk=lmk_crop)
-                    p_new = _transform_pts(np.mean(lmk_y[[0, 12, 24, 36]], axis=0)[None], M=M_c2o)[0]
-                    p_old = _transform_pts(src_eye_mid_512[None], M=M_c2o)[0]
+                    p_new = _transform_pts(np.mean(lmk_y[[0, 12, 24, 36]], axis=0)[None], M=M_c2o_full)[0]
+                    p_old = _transform_pts(src_eye_mid_512[None], M=M_c2o_full)[0]
                     yaw_eye_shift_px = [round(float(p_new[0] - p_old[0]), 2), round(float(p_new[1] - p_old[1]), 2)]
-                    m_new = _transform_pts(np.mean(lmk_y[[48, 66, 90, 102]], axis=0)[None], M=M_c2o)[0]
-                    m_old = _transform_pts(src_mouth_mid_512[None], M=M_c2o)[0]
+                    m_new = _transform_pts(np.mean(lmk_y[[48, 66, 90, 102]], axis=0)[None], M=M_c2o_full)[0]
+                    m_old = _transform_pts(src_mouth_mid_512[None], M=M_c2o_full)[0]
                     yaw_mouth_shift_px = [round(float(m_new[0] - m_old[0]), 2), round(float(m_new[1] - m_old[1]), 2)]
                 elif c_idx == 2 and r_idx == 2:
                     lmk_p = lmk_runner.run(gen_512, lmk=lmk_crop)
-                    p_new = _transform_pts(np.mean(lmk_p[[0, 12, 24, 36]], axis=0)[None], M=M_c2o)[0]
-                    p_old = _transform_pts(src_eye_mid_512[None], M=M_c2o)[0]
+                    p_new = _transform_pts(np.mean(lmk_p[[0, 12, 24, 36]], axis=0)[None], M=M_c2o_full)[0]
+                    p_old = _transform_pts(src_eye_mid_512[None], M=M_c2o_full)[0]
                     pitch_eye_shift_px = [round(float(p_new[0] - p_old[0]), 2), round(float(p_new[1] - p_old[1]), 2)]
-                    m_new = _transform_pts(np.mean(lmk_p[[48, 66, 90, 102]], axis=0)[None], M=M_c2o)[0]
-                    m_old = _transform_pts(src_mouth_mid_512[None], M=M_c2o)[0]
+                    m_new = _transform_pts(np.mean(lmk_p[[48, 66, 90, 102]], axis=0)[None], M=M_c2o_full)[0]
+                    m_old = _transform_pts(src_mouth_mid_512[None], M=M_c2o_full)[0]
                     pitch_mouth_shift_px = [round(float(m_new[0] - m_old[0]), 2), round(float(m_new[1] - m_old[1]), 2)]
 
                 w_roi = warp_to_roi(gen_512, px0, py0, px1, py1)
@@ -535,6 +650,7 @@ def generate_liveportrait_face_rig(rgb_in: np.ndarray, eyes: list, face_box=None
         grid_rows.append(np.hstack(row_tiles))
 
     pose_atlas_rgb = np.vstack(grid_rows)
+    chin_orig = M_u2o @ np.array([mu, mv + inter * 1.45, 1.0], dtype=np.float64)
     pose_meta = {
         "x": int(px0), "y": int(py0), "w": int(pw), "h": int(ph),
         "cols": len(yaws), "rows": len(pitches),
@@ -543,7 +659,7 @@ def generate_liveportrait_face_rig(rgb_in: np.ndarray, eyes: list, face_box=None
         "pitchShiftPx": pitch_eye_shift_px,
         "yawMouthShiftPx": yaw_mouth_shift_px,
         "pitchMouthShiftPx": pitch_mouth_shift_px,
-        "chinY": round(float(mid_y + inter * 1.45), 1),
+        "chinY": round(float(chin_orig[1]), 1),
     }
     print(f"[LivePortrait] 3D Pose Grid ready: {pose_atlas_rgb.shape}, yawShift={yaw_eye_shift_px}, pitchShift={pitch_eye_shift_px}")
 

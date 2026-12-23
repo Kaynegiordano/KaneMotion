@@ -144,6 +144,38 @@ class TestKaneMotionStandalone(unittest.TestCase):
                     # Visible center pixel stays intact
                     self.assertEqual(decoded.convert("RGBA").getpixel((64, 48))[3], 255)
 
+    def test_rotated_face_upright_space(self):
+        import numpy as np
+        import liveportrait_engine as lp
+
+        rgb = np.zeros((1000, 1600, 3), dtype=np.uint8)
+        eyes = [
+            {"id": "left", "cx": 1200.0, "cy": 420.0, "rx": 18.0, "ry": 10.0, "angle": 81.0},
+            {"id": "right", "cx": 1225.0, "cy": 580.0, "rx": 18.0, "ry": 10.0, "angle": 81.0},
+        ]
+        up = lp._prepare_upright_space(rgb, eyes, [1080.0, 340.0, 1340.0, 660.0])
+        self.assertTrue(up["rotated"])
+        self.assertAlmostEqual(up["eyes_up"][0]["cy"], up["eyes_up"][1]["cy"], places=3)
+        self.assertLess(up["eyes_up"][0]["cx"], up["eyes_up"][1]["cx"])
+        self.assertEqual(up["eyes_up"][0]["angle"], 0.0)
+
+        # Round-trip matrix check
+        prod = up["M_up_to_orig"] @ up["M_orig_to_up"]
+        self.assertTrue(np.allclose(prod, np.eye(3), atol=1e-6))
+
+        # Upright face ROI maps back into a valid vertical-spanning box covering both eyes
+        mu, mv = up["mid_up"]
+        inter = up["inter"]
+        x0, y0, x1, y1 = lp._roi_from_upright_box(
+            mu - inter * 1.15, mv - inter * 0.72,
+            mu + inter * 1.15, mv + inter * 0.72,
+            up["M_up_to_orig"], 1600, 1000,
+        )
+        self.assertLess(x0, 1200)
+        self.assertGreater(x1, 1225)
+        self.assertLess(y0, 420)
+        self.assertGreater(y1, 580)
+
 
 if __name__ == "__main__":
     unittest.main()

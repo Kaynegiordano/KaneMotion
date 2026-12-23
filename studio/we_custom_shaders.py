@@ -410,6 +410,17 @@ void main() {{
 		color += g_SunTint * lightMask * g_Sunbeams * 0.07;
 	}}
 
+	// 4a. Soft Staggered Twinkle & Warm Halo on Painted Background Lights (Fairy lights, bokeh, candles!)
+	if (lightMask > 0.01 && (g_Sparkle > 0.005 || g_Sunbeams > 0.005)) {{
+		float twPhase = valueNoise(cuv * vec2(18.0, 12.0)) * 6.2831853;
+		float twA = 0.5 + 0.5 * sin(g_Time * 1.45 + twPhase);
+		float twB = 0.5 + 0.5 * sin(g_Time * 2.35 - twPhase * 1.37 + 1.1);
+		float bgTwinkle = 0.32 + 0.68 * (twA * 0.62 + twB * 0.38);
+		float bgLuma = dot(color, vec3(0.299, 0.587, 0.114));
+		vec3 warmHalo = mix(color * 1.35 + vec3(0.14, 0.08, 0.02), g_SunTint, 0.36);
+		color += warmHalo * lightMask * bgTwinkle * (0.10 + 0.24 * bgLuma) * clamp(g_Sparkle * 0.85 + g_Sunbeams * 0.22, 0.0, 1.4);
+	}}
+
 	// 4b. Diamond Starlight Glints on Water & Painted Decor Sparkles
 	if (g_Sparkle > 0.005) {{
 		color += evalBgDiamondSparkle(cuv);
