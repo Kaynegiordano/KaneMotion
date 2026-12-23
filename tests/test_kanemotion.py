@@ -176,6 +176,111 @@ class TestKaneMotionStandalone(unittest.TestCase):
         self.assertLess(y0, 420)
         self.assertGreater(y1, 580)
 
+    def test_legacy_routes_return_501_and_vram_free_and_status(self):
+        r1 = self.client.post("/api/decoupe-calques", json={})
+        self.assertEqual(r1.status_code, 501)
+        self.assertFalse(r1.get_json()["ok"])
+
+        r2 = self.client.post("/api/export-puppet-scene", json={"title": "Test"})
+        self.assertEqual(r2.status_code, 501)
+        self.assertFalse(r2.get_json()["ok"])
+
+        rs = self.client.get("/api/status")
+        self.assertEqual(rs.status_code, 200)
+        self.assertIn("running", rs.get_json())
+
+        prev = self.server.job_state.get("running", False)
+        try:
+            self.server.job_state["running"] = False
+            rf = self.client.post("/api/vram/free")
+            self.assertEqual(rf.status_code, 200)
+            self.assertTrue(rf.get_json()["ok"])
+
+            self.server.job_state["running"] = True
+            rf_busy = self.client.post("/api/vram/free")
+            self.assertEqual(rf_busy.status_code, 409)
+            self.assertTrue(rf_busy.get_json()["busy"])
+        finally:
+            self.server.job_state["running"] = prev
+
+    def test_forge_refine_standalone_http_client(self):
+        import base64
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        import numpy as np
+        import pipeline
+
+        # Without WEA_FORGE_URL, returns (bg_rgb, False) cleanly
+        old_url = os.environ.pop("WEA_FORGE_URL", None)
+        rgb = np.full((256, 256, 3), 40, dtype=np.uint8)
+        bg = np.full((256, 256, 3), 80, dtype=np.uint8)
+        alpha = np.zeros((256, 256), dtype=np.float32)
+        alpha[80:180, 80:180] = 1.0
+        try:
+            res, ok = pipeline.refine_background_with_forge(rgb, bg, alpha, force=0.30)
+            self.assertFalse(ok)
+            self.assertEqual(res.shape, bg.shape)
+        finally:
+            if old_url is not None:
+                os.environ["WEA_FORGE_URL"] = old_url
+
+        # With mock Forge HTTP server, calls img2img and unload-checkpoint
+        calls = []
+        buf = io.BytesIO()
+        Image.new("RGB", (256, 256), (120, 140, 160)).save(buf, format="PNG")
+        tile_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+        class MockForge(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+            def _send(self, obj):
+                raw = json.dumps(obj).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+            def do_GET(self):
+                calls.append(("GET", self.path))
+                if self.path == "/sdapi/v1/options":
+                    self._send({"sd_model_checkpoint": "base.safetensors", "forge_additional_modules": []})
+                elif self.path == "/sdapi/v1/sd-models":
+                    self._send([{"title": "ANIMATION_INPAINT.safetensors [abc]", "model_name": "ANIMATION_INPAINT"}])
+                else:
+                    self._send({})
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                if length:
+                    self.rfile.read(length)
+                calls.append(("POST", self.path))
+                if self.path == "/sdapi/v1/img2img":
+                    self._send({"images": [tile_b64]})
+                else:
+                    self._send({"ok": True})
+
+        httpd = HTTPServer(("127.0.0.1", 0), MockForge)
+        port = httpd.server_address[1]
+        th = threading.Thread(target=httpd.serve_forever, daemon=True)
+        th.start()
+        try:
+            os.environ["WEA_FORGE_URL"] = f"http://127.0.0.1:{port}"
+            res, ok = pipeline.refine_background_with_forge(rgb, bg, alpha, force=0.30)
+            self.assertTrue(ok)
+            self.assertEqual(res.shape, bg.shape)
+            # Outside character alpha, original rgb is preserved
+            self.assertEqual(tuple(res[10, 10]), (40, 40, 40))
+            # Inside character alpha, refined Forge output was blended in
+            self.assertGreater(int(res[130, 130, 0]), 80)
+            self.assertIn(("POST", "/sdapi/v1/img2img"), calls)
+            self.assertIn(("POST", "/sdapi/v1/unload-checkpoint"), calls)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            if old_url is not None:
+                os.environ["WEA_FORGE_URL"] = old_url
+            else:
+                os.environ.pop("WEA_FORGE_URL", None)
+
 
 if __name__ == "__main__":
     unittest.main()

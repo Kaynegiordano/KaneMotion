@@ -206,30 +206,219 @@ def _run_anime_inventory(rgb: np.ndarray) -> dict:
     return inv
 
 
-def refine_background_with_forge(rgb: np.ndarray, bg_rgb: np.ndarray, alpha: np.ndarray, force: float = 0.30) -> tuple[np.ndarray, bool]:
-    """Passe optionnelle de rebouchage par diffusion locale Forge/Anima (ANIMATION_INPAINT) sur le fond LaMa."""
-    release_all_models()
+def _forge_json(url: str, data=None, timeout: float = 10.0):
+    import urllib.request
+    body = None if data is None else json.dumps(data).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _forge_ready(forge_url: str) -> bool:
     try:
-        import forge_rebouche as forge
-        forge.CHECKPOINTS = ("ANIMATION_INPAINT", "INPAINT_Kane")
-        if not forge.assure_forge(attente=120, journal=_log):
-            return bg_rgb, False
-        mask_u8 = (alpha > 0.05).astype(np.uint8) * 255
-        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19))
-        mask_dil = cv2.dilate(mask_u8, k, iterations=1)
-        try:
-            refined = forge.rebouche(bg_rgb, mask_dil, force=float(force), journal=_log)
-            if refined is not None and refined.shape == bg_rgb.shape:
-                _log("Rebouchage local Forge/Anima appliqué au décor.")
-                return refined, True
-        finally:
-            try:
-                forge._json(forge.FORGE + "/sdapi/v1/unload-checkpoint", {}, timeout=60)
-            except Exception:
-                pass
+        _forge_json(forge_url + "/sdapi/v1/options", timeout=3.0)
+        return True
+    except Exception:
+        return False
+
+
+def _ensure_forge_running(forge_url: str, wait_timeout: float = 90.0) -> bool:
+    """Vérifie que Forge répond ; sinon demande son démarrage via WEA_LANCEUR_URL si présent."""
+    if _forge_ready(forge_url):
+        return True
+    launcher_url = (os.environ.get("WEA_LANCEUR_URL") or "").strip().rstrip("/")
+    if not launcher_url:
+        return False
+    try:
+        health = _forge_json(launcher_url + "/api/health", timeout=2.0)
+        if health.get("application") not in ("Kane OS", "Forge Mine"):
+            return False
+        st = _forge_json(launcher_url + "/api/status", timeout=3.0)
+        if st.get("webui", {}).get("status") not in ("starting", "running"):
+            profiles = _forge_json(launcher_url + "/api/webui/profiles", timeout=5.0)
+            prof = next((p for p in profiles if "--api" in str(p.get("args", ""))), None)
+            if not prof:
+                return False
+            _log(f"Démarrage de Forge via relais local ({prof.get('name', prof.get('id'))})...")
+            _forge_json(launcher_url + "/api/webui/start", {"profile_id": prof["id"]}, timeout=30.0)
     except Exception as exc:
+        _log(f"Relais Forge indisponible ({exc})")
+        return False
+    t0 = time.time()
+    while time.time() - t0 < wait_timeout:
+        if _forge_ready(forge_url):
+            return True
+        time.sleep(2.5)
+    return False
+
+
+def refine_background_with_forge(rgb: np.ndarray, bg_rgb: np.ndarray, alpha: np.ndarray, force: float = 0.30) -> tuple[np.ndarray, bool]:
+    """Passe optionnelle de rebouchage par diffusion locale Forge/Anima via HTTP autonome (urllib.request)."""
+    import base64
+    import io
+    import re
+    import urllib.error
+
+    forge_url = (os.environ.get("WEA_FORGE_URL") or "").strip().rstrip("/")
+    if not forge_url:
+        _log("Rebouchage Forge ignoré (WEA_FORGE_URL non configuré).")
+        return bg_rgb, False
+
+    release_all_models()
+    if not _ensure_forge_running(forge_url, wait_timeout=90.0):
+        _log("Rebouchage Forge ignoré (serveur Forge indisponible).")
+        return bg_rgb, False
+
+    def _ckpt_stem(title: str) -> str:
+        base = re.split(r"\s*\[", str(title or ""))[0].replace("\\", "/").rsplit("/", 1)[-1]
+        return re.sub(r"\.(safetensors|ckpt|gguf)$", "", base, flags=re.I).lower()
+
+    preferred = ("ANIMATION_INPAINT", "INPAINT_Kane")
+    all_in_one = {"animation_inpaint"}
+    ckpt = None
+    try:
+        models = _forge_json(forge_url + "/sdapi/v1/sd-models", timeout=10.0)
+        for want in preferred:
+            wl = want.lower()
+            for m in models:
+                if wl in (str(m.get("model_name", "")).lower(), _ckpt_stem(m.get("title", ""))):
+                    ckpt = m.get("title")
+                    break
+            if ckpt:
+                break
+    except Exception:
+        ckpt = None
+
+    prev_ckpt, prev_modules = None, None
+    try:
+        opts = _forge_json(forge_url + "/sdapi/v1/options", timeout=10.0)
+        prev_ckpt = opts.get("sd_model_checkpoint")
+        prev_modules = opts.get("forge_additional_modules")
+    except Exception:
+        pass
+
+    force = float(np.clip(force, 0.10, 0.60))
+    trou = alpha > 0.05
+    H, W = trou.shape
+    tile = max(256, (min(1088, H, W) // 64) * 64)
+    step = 768
+    prompt = "masterpiece, best quality, highres, detailed, consistent lighting, seamless"
+    neg = (
+        "nude, nsfw, navel, bare skin, legs, arm, hand, fingers, extra limbs, person, face, "
+        "worst quality, low quality, blurry, text, watermark, signature"
+    )
+
+    def _to_b64(arr: np.ndarray) -> str:
+        buf = io.BytesIO()
+        Image.fromarray(arr).save(buf, format="PNG")
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+
+    grp = cv2.dilate(trou.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (61, 61)))
+    n_cc, labels, stats, _ = cv2.connectedComponentsWithStats(grp)
+    tiles = []
+    for i in range(1, n_cc):
+        x, y, w, h, _ = stats[i]
+        zt = trou & (labels == i)
+        if zt.sum() < 400:
+            continue
+        for ty in range(y, max(y + 1, y + h - tile + step), step):
+            for tx in range(x, max(x + 1, x + w - tile + step), step):
+                cx, cy = min(tx + tile // 2, x + w), min(ty + tile // 2, y + h)
+                x0 = int(np.clip(cx - tile // 2, 0, W - tile))
+                y0 = int(np.clip(cy - tile // 2, 0, H - tile))
+                if zt[y0 : y0 + tile, x0 : x0 + tile].sum() >= 400:
+                    tiles.append((i, x0, y0))
+
+    if not tiles:
+        return bg_rgb, True
+
+    out = bg_rgb.copy()
+    ramp = (np.arange(min(96, tile)) + 1) / float(min(96, tile))
+    feath = len(ramp)
+    ok_any = False
+
+    try:
+        for k, (cc_id, x0, y0) in enumerate(tiles):
+            _log(f"Rebouchage Forge : tuile {k + 1}/{len(tiles)}")
+            x1, y1 = x0 + tile, y0 + tile
+            mask_u8 = cv2.dilate(
+                (trou & (labels == cc_id))[y0:y1, x0:x1].astype(np.uint8) * 255,
+                cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)),
+            )
+            payload = {
+                "init_images": [_to_b64(out[y0:y1, x0:x1])],
+                "mask": _to_b64(mask_u8),
+                "prompt": prompt,
+                "negative_prompt": neg,
+                "sampler_name": "SEEDS 3",
+                "scheduler": "beta57",
+                "steps": 25,
+                "cfg_scale": 3.5,
+                "denoising_strength": force,
+                "width": tile,
+                "height": tile,
+                "seed": 1234 + k,
+                "mask_blur": 6,
+                "inpainting_fill": 1,
+                "inpaint_full_res": False,
+                "resize_mode": 0,
+                "send_images": True,
+                "save_images": False,
+            }
+            if ckpt:
+                override = {"sd_model_checkpoint": ckpt}
+                if _ckpt_stem(ckpt) in all_in_one:
+                    override["forge_additional_modules"] = []
+                payload["override_settings"] = override
+                payload["override_settings_restore_afterwards"] = False
+            resp = _forge_json(forge_url + "/sdapi/v1/img2img", payload, timeout=600.0)
+            imgs = resp.get("images") or []
+            if not imgs:
+                continue
+            res = np.array(Image.open(io.BytesIO(base64.b64decode(imgs[0]))).convert("RGB"))
+            if res.shape != (tile, tile, 3):
+                res = cv2.resize(res, (tile, tile), interpolation=cv2.INTER_LANCZOS4)
+            a = cv2.GaussianBlur(mask_u8.astype(np.float32) / 255.0, (0, 0), 3)
+            r = np.ones((tile, tile), np.float32)
+            if y0 > 0:
+                r[:feath] = np.minimum(r[:feath], ramp[:, None])
+            if y1 < H:
+                r[-feath:] = np.minimum(r[-feath:], ramp[::-1, None])
+            if x0 > 0:
+                r[:, :feath] = np.minimum(r[:, :feath], ramp[None, :])
+            if x1 < W:
+                r[:, -feath:] = np.minimum(r[:, -feath:], ramp[None, ::-1])
+            blend = (a * r)[..., None]
+            out[y0:y1, x0:x1] = (res * blend + out[y0:y1, x0:x1] * (1.0 - blend)).astype(np.uint8)
+            ok_any = True
+    except (urllib.error.URLError, urllib.error.HTTPError, Exception) as exc:
         _log(f"Rebouchage Forge ignoré ({exc})")
-    return bg_rgb, False
+        return bg_rgb, False
+    finally:
+        if ckpt and prev_ckpt:
+            restore = {}
+            if prev_ckpt != ckpt:
+                restore["sd_model_checkpoint"] = prev_ckpt
+            if _ckpt_stem(ckpt) in all_in_one and prev_modules is not None:
+                restore["forge_additional_modules"] = prev_modules
+            if restore:
+                try:
+                    _forge_json(forge_url + "/sdapi/v1/options", restore, timeout=120.0)
+                except Exception:
+                    pass
+        try:
+            _forge_json(forge_url + "/sdapi/v1/unload-checkpoint", {}, timeout=60.0)
+        except Exception:
+            pass
+
+    if not ok_any:
+        return bg_rgb, False
+    _log(f"Rebouchage local Forge appliqué ({len(tiles)} tuile(s), force {force:.2f}).")
+    return np.where(trou[..., None], out, rgb).astype(np.uint8), True
 
 
 def _clean_character_mask(mask_f32: np.ndarray) -> np.ndarray:

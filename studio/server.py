@@ -1439,60 +1439,11 @@ def api_kaneapp_etat(dossier):
 
 @app.route("/api/decoupe-calques", methods=["POST"])
 def api_kaneapp_decoupe_calques():
-    """Compatibilité Retouche KaneApp (animcut.js) : BiRefNet + DWPose + GrabCut + LaMa/Forge."""
-    payload = request.get_json(silent=True) or {}
-    img_b64 = str(payload.get("image", ""))
-    alpha_b64 = str(payload.get("alpha", ""))
-    if "," in img_b64:
-        img_b64 = img_b64.split(",", 1)[1]
-    if "," in alpha_b64:
-        alpha_b64 = alpha_b64.split(",", 1)[1]
-    if not img_b64 or not alpha_b64:
-        return jsonify({"error": "Image et silhouette requises."}), 400
-    try:
-        import pipeline
-        pipeline.release_all_models()
-        import decoupe_membres
-        img_rgb = np.array(Image.open(io.BytesIO(base64.b64decode(img_b64))).convert("RGB"))
-        alpha_l = np.array(Image.open(io.BytesIO(base64.b64decode(alpha_b64))).convert("L"))
-        journal = []
-        res = decoupe_membres.decoupe(
-            img_rgb,
-            alpha_l,
-            forge=bool(payload.get("forge", True)),
-            journal=journal.append,
-        )
-        def _png_b64(arr, mode):
-            buf = io.BytesIO()
-            Image.fromarray(arr, mode).save(buf, format="PNG")
-            return base64.b64encode(buf.getvalue()).decode("ascii")
-
-        out_calques = []
-        for c in res.get("calques", []):
-            couleurs = c["couleurs"]
-            masque = c.get("masque")
-            out_calques.append({
-                "nom": c["nom"],
-                "role": c.get("role"),
-                "groupe": c.get("groupe", "Personnage"),
-                "famille": c.get("famille"),
-                "x": int(c.get("x", 0)),
-                "y": int(c.get("y", 0)),
-                "couleurs": _png_b64(couleurs, "RGBA" if couleurs.ndim == 3 and couleurs.shape[2] == 4 else "RGB"),
-                "masque": _png_b64(masque, "L") if masque is not None else None,
-            })
-        carte = res.get("carte")
-        return _no_cache(jsonify({
-            "ok": True,
-            "taille": [int(img_rgb.shape[1]), int(img_rgb.shape[0])],
-            "journal": journal,
-            "carte": _png_b64(carte, "RGB") if carte is not None else None,
-            "calques": out_calques,
-        }))
-    except Exception as exc:
-        import traceback
-        traceback.print_exc()
-        return jsonify({"error": str(exc)}), 500
+    """Route héritée de l'ancien moteur Live2D/Animation (retirée dans KaneMotion autonome)."""
+    return _no_cache(jsonify({
+        "ok": False,
+        "error": "La découpe en calques legacy n'est plus utilisée dans KaneMotion. Utilisez le détachement de calques intégré ou l'export PSD.",
+    })), 501
 
 
 @app.route("/api/inpaint/forge", methods=["POST"])
@@ -1533,18 +1484,11 @@ def api_forge_inpaint_bg():
 
 @app.route("/api/export-puppet-scene", methods=["POST"])
 def api_export_puppet_scene():
-    """Export Scène Native Wallpaper Engine Puppet Warp (.mdl) via squelette DWPose & marionnettes d'Animation 4.3."""
-    payload = request.get_json(silent=True) or {}
-    title = str(payload.get("title", active_slug() or "KaneMotion Scene")).strip() or "KaneMotion Scene"
-    install_to_we = bool(payload.get("installToWe", True))
-    try:
-        import puppet_bridge
-        res = puppet_bridge.export_puppet_scene(active_project_dir(), title, install_to_we=install_to_we)
-        return _no_cache(jsonify(res))
-    except Exception as exc:
-        import traceback
-        traceback.print_exc()
-        return jsonify({"error": str(exc)}), 500
+    """Route héritée de l'ancien moteur Animation 4.3 (remplacée par /api/export-scene dans KaneMotion)."""
+    return _no_cache(jsonify({
+        "ok": False,
+        "error": "L'export Puppet Warp legacy n'est pas inclus dans KaneMotion. Utilisez l'export Scène Native Wallpaper Engine (/api/export-scene).",
+    })), 501
 
 
 @app.route("/api/export-psd-kaneapp", methods=["POST"])
@@ -1591,12 +1535,14 @@ def api_reload_psd_kaneapp():
 
 @app.route("/api/vram/free", methods=["POST"])
 def api_vram_free():
+    if job_state.get("running"):
+        return _no_cache(jsonify({"ok": False, "busy": True, "error": "Un traitement KaneMotion est en cours."})), 409
     try:
         import pipeline
         pipeline.release_all_models()
     except Exception:
         pass
-    return jsonify({"ok": True})
+    return _no_cache(jsonify({"ok": True}))
 
 
 def lance(port: int = 8780, sans_navigateur: bool = False):
