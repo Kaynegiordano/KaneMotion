@@ -501,7 +501,84 @@ def _sample_depth_guided_points(W: int, H: int, box, depth_map: np.ndarray):
     return pos_pts[:10], neg_pts[:10]
 
 
-def segment_character_sam3(pil_img: Image.Image, fallback_box=None, depth_map: np.ndarray = None):
+def _score_sam_character_candidate(
+    m_bool: np.ndarray,
+    iou: float,
+    depth_map: np.ndarray,
+    otsu_thr: float,
+    fg_box: np.ndarray,
+    box_f,
+    face_box=None,
+    tag: str = "box",
+) -> float:
+    """
+    Score a SAM 2.1 character candidate jointly by mask IoU, box precision, face/upper-body coverage,
+    and depth contrast. Prevents foreground furniture (e.g., a sunlit mattress/table closer to the
+    camera than a reclining character) from hijacking the character mask, while still rejecting
+    inverted chiaroscuro backgrounds.
+    """
+    H, W = m_bool.shape
+    cov = float(m_bool.mean())
+    if cov < 0.015 or cov > 0.92:
+        return -1e9
+
+    bw = max(16.0, float(box_f[2] - box_f[0]))
+    bh = max(16.0, float(box_f[3] - box_f[1]))
+    ex1 = max(0, int(round(box_f[0] - bw * 0.05)))
+    ey1 = max(0, int(round(box_f[1] - bh * 0.05)))
+    ex2 = min(W, int(round(box_f[2] + bw * 0.05)))
+    ey2 = min(H, int(round(box_f[3] + bh * 0.04)))
+
+    m_area = max(1.0, float(m_bool.sum()))
+    in_box = float(m_bool[ey1:ey2, ex1:ex2].sum())
+    box_precision = in_box / m_area
+
+    # Upper half of the detected person box (where head/torso live, unlike a foreground bed/table)
+    uh_y2 = min(H, max(ey1 + 4, int(round(ey1 + (ey2 - ey1) * 0.55))))
+    upper_area = max(1.0, float((uh_y2 - ey1) * max(1, ex2 - ex1)))
+    upper_cov = float(m_bool[ey1:uh_y2, ex1:ex2].sum()) / upper_area
+
+    d_in = float(depth_map[m_bool].mean())
+    d_out = float(depth_map[~m_bool].mean())
+    d_contrast = d_in - d_out
+    fg_area = max(1.0, float(fg_box.sum()))
+    d_recall = float((m_bool & fg_box).sum()) / fg_area
+    bg_leak = float((m_bool & (depth_map < otsu_thr * 0.65)).sum()) / m_area
+
+    # Cap depth contrast reward so a closer foreground object (bed/table) cannot overpower a
+    # high-IoU person silhouette inside the detected person box.
+    d_term = float(np.clip(d_contrast, -0.5, 0.35)) * 1.4
+    rank = (
+        float(iou) * 1.35
+        + d_term
+        + d_recall * 0.55
+        + box_precision * 1.10
+        - bg_leak * 1.35
+    )
+
+    if tag == "box" and float(iou) >= 0.85 and box_precision >= 0.85 and upper_cov >= 0.08:
+        rank += 0.85
+
+    if face_box is not None:
+        fx1 = max(0, int(round(face_box[0])))
+        fy1 = max(0, int(round(face_box[1])))
+        fx2 = min(W, int(round(face_box[2])))
+        fy2 = min(H, int(round(face_box[3])))
+        if fx2 > fx1 + 4 and fy2 > fy1 + 4:
+            face_cov = float(m_bool[fy1:fy2, fx1:fx2].mean())
+            rank += face_cov * 1.6
+            if face_cov < 0.35:
+                rank -= 4.5
+
+    if d_contrast < 0.02 and (bg_leak > 0.35 or (box_precision < 0.65 and cov > 0.45)):
+        rank -= 3.0  # penalize inverted background masks heavily
+    elif upper_cov < 0.03 and box_precision < 0.80:
+        rank -= 2.2  # penalize bottom-foreground furniture/floor masks
+
+    return float(rank)
+
+
+def segment_character_sam3(pil_img: Image.Image, fallback_box=None, depth_map: np.ndarray = None, face_box=None):
     """
     Primary whole-character segmentation using Meta SAM 3 (text-prompted concept segmentation).
     Captures 100% of skin + hair + dresses/capes/jewelry cleanly without dropping clothing!
@@ -568,6 +645,15 @@ def segment_character_sam3(pil_img: Image.Image, fallback_box=None, depth_map: n
     if box is None:
         box = [W * 0.1, H * 0.1, W * 0.9, H * 0.95]
 
+    if face_box is None:
+        try:
+            f_dets = detect_objects(pil_img, "face. head.", box_threshold=0.28, text_threshold=0.22)
+            if f_dets:
+                face_box = f_dets[0]["box"]
+                _log(f"Grounding-DINO guard face box: {[round(v) for v in face_box]} (score={f_dets[0]['score']:.2f})")
+        except Exception:
+            pass
+
     proc, model = _get_sam2()
     box_f = [float(v) for v in box]
     candidates = []
@@ -627,17 +713,16 @@ def segment_character_sam3(pil_img: Image.Image, fallback_box=None, depth_map: n
         for tag, ms, ious in candidates:
             for i in range(ms.shape[1]):
                 m_bool = ms[0, i].numpy() > 0.0
-                cov = float(m_bool.mean())
-                if cov < 0.015 or cov > 0.92:
-                    continue
-                d_in = float(depth_map[m_bool].mean())
-                d_out = float(depth_map[~m_bool].mean())
-                d_contrast = d_in - d_out
-                d_recall = float((m_bool & fg_box).sum()) / fg_area
-                bg_leak = float((m_bool & (depth_map < otsu_thr * 0.65)).sum()) / max(1.0, float(m_bool.sum()))
-                rank = float(ious[i]) + d_contrast * 2.0 + d_recall * 0.85 - bg_leak * 1.5
-                if d_contrast < 0.04:
-                    rank -= 3.0  # penalize inverted background masks heavily
+                rank = _score_sam_character_candidate(
+                    m_bool,
+                    float(ious[i]),
+                    depth_map,
+                    otsu_thr,
+                    fg_box,
+                    box_f,
+                    face_box=face_box,
+                    tag=tag,
+                )
                 if rank > best_rank:
                     best_rank = rank
                     best_tag, best_pick, best_iou = tag, i, float(ious[i])
@@ -645,10 +730,17 @@ def segment_character_sam3(pil_img: Image.Image, fallback_box=None, depth_map: n
 
         d_in = float(depth_map[m_chosen].mean()) if m_chosen.any() else 0.0
         d_out = float(depth_map[~m_chosen].mean()) if (~m_chosen).any() else 0.0
-        _log(f"SAM 2.1 picked {best_tag}#{best_pick}: cov={m_chosen.mean()*100:.1f}%, iou={best_iou:.3f}, depth_in={d_in:.2f} vs bg={d_out:.2f}")
+        face_ok = True
+        if face_box is not None:
+            fx1, fy1 = max(0, int(round(face_box[0]))), max(0, int(round(face_box[1])))
+            fx2, fy2 = min(W, int(round(face_box[2]))), min(H, int(round(face_box[3])))
+            if fx2 > fx1 + 4 and fy2 > fy1 + 4:
+                face_ok = float(m_chosen[fy1:fy2, fx1:fx2].mean()) >= 0.35
+        _log(f"SAM 2.1 picked {best_tag}#{best_pick}: cov={m_chosen.mean()*100:.1f}%, iou={best_iou:.3f}, depth_in={d_in:.2f} vs bg={d_out:.2f}, face_ok={face_ok}")
 
-        # Final safety net: if SAM 2.1 STILL somehow inverted against depth (d_in < d_out), retry point-only without box!
-        if d_in < d_out and sam_pts_kwargs is not None:
+        # Final safety net: if SAM 2.1 STILL somehow inverted against depth (d_in < d_out) AND didn't
+        # produce a high-IoU face-verified person mask, retry point-only without box!
+        if d_in < d_out and sam_pts_kwargs is not None and (not face_ok or best_iou < 0.82):
             _log("SAM 2.1 mask appeared inverted vs depth; retrying point-guided pass without box...")
             pt_inputs = proc(images=pil_img, **sam_pts_kwargs, return_tensors="pt").to(DEVICE)
             with torch.no_grad():
@@ -1544,7 +1636,8 @@ def process_image(image_path: str, out_dir: str, progress_cb=None, use_forge_inp
 
     # 1-2. SAM 3 / Depth-Guided SAM 2.1 Whole-Character Segmentation (hair + skin + clothes + jewelry!)
     report("Segmentation complète du personnage (IA guidée par profondeur)...", 32)
-    sam_mask = segment_character_sam3(pil_img, depth_map=depth_full)
+    guard_face = anime_inv["faces"][0] if anime_inv.get("faces") else None
+    sam_mask = segment_character_sam3(pil_img, depth_map=depth_full, face_box=guard_face)
     ys_m, xs_m = np.where(sam_mask > 0.5)
     if len(xs_m) > 50:
         char_box = [float(xs_m.min()), float(ys_m.min()), float(xs_m.max()), float(ys_m.max())]
@@ -1629,7 +1722,7 @@ def process_image(image_path: str, out_dir: str, progress_cb=None, use_forge_inp
     try:
         import liveportrait_engine
         lp_res = liveportrait_engine.generate_liveportrait_face_rig(
-            char_rgba[:, :, :3], eyes, face_box=face_box, alpha=alpha
+            rgb, eyes, face_box=face_box, alpha=alpha
         )
         Image.fromarray(lp_res["eyes_closed"], "RGB").save(os.path.join(out_dir, "eyes_closed.png"))
         Image.fromarray(lp_res["blink_atlas"], "RGB").save(os.path.join(out_dir, "eyes_blink_atlas.png"))

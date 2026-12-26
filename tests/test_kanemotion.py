@@ -281,6 +281,63 @@ class TestKaneMotionStandalone(unittest.TestCase):
             else:
                 os.environ.pop("WEA_FORGE_URL", None)
 
+    def test_sam_character_candidate_scoring_reclining_bed_and_chiaroscuro(self):
+        import numpy as np
+        import pipeline
+
+        H, W = 200, 320
+        # Case A: Reclining character on a bed where the front mattress edge (y=135..200) is CLOSER
+        # in depth (0.95) than the reclining character (y=50..150, depth=0.60), headboard behind (0.15).
+        depth = np.full((H, W), 0.15, dtype=np.float32)
+        depth[50:150, 40:300] = 0.60
+        depth[135:200, 0:320] = 0.95
+        box_f = [35.0, 45.0, 305.0, 165.0]
+        face_box = [55.0, 58.0, 100.0, 102.0]
+        otsu_thr = 0.55
+        fg_box = np.zeros((H, W), dtype=bool)
+        fg_box[45:165, 35:305] = depth[45:165, 35:305] >= otsu_thr
+
+        person_mask = np.zeros((H, W), dtype=bool)
+        person_mask[50:150, 40:300] = True
+        mattress_mask = np.zeros((H, W), dtype=bool)
+        mattress_mask[135:200, 0:320] = True
+
+        s_person = pipeline._score_sam_character_candidate(
+            person_mask, 0.97, depth, otsu_thr, fg_box, box_f, face_box=face_box, tag="box"
+        )
+        s_mattress = pipeline._score_sam_character_candidate(
+            mattress_mask, 0.85, depth, otsu_thr, fg_box, box_f, face_box=face_box, tag="pts"
+        )
+        self.assertGreater(s_person, s_mattress)
+        # Even without face_box, upper-body + box precision + high box IoU must beat the mattress
+        s_person_nof = pipeline._score_sam_character_candidate(
+            person_mask, 0.97, depth, otsu_thr, fg_box, box_f, face_box=None, tag="box"
+        )
+        s_mattress_nof = pipeline._score_sam_character_candidate(
+            mattress_mask, 0.85, depth, otsu_thr, fg_box, box_f, face_box=None, tag="pts"
+        )
+        self.assertGreater(s_person_nof, s_mattress_nof)
+
+        # Case B: Dark chiaroscuro portrait where box-only inverted onto the far background
+        depth_b = np.full((H, W), 0.12, dtype=np.float32)
+        depth_b[30:190, 90:230] = 0.85
+        box_b = [85.0, 25.0, 235.0, 195.0]
+        face_b = [130.0, 40.0, 190.0, 95.0]
+        fg_b = np.zeros((H, W), dtype=bool)
+        fg_b[25:195, 85:235] = depth_b[25:195, 85:235] >= 0.45
+
+        fg_mask = np.zeros((H, W), dtype=bool)
+        fg_mask[30:190, 90:230] = True
+        inv_bg_mask = ~fg_mask
+
+        s_fg = pipeline._score_sam_character_candidate(
+            fg_mask, 0.88, depth_b, 0.45, fg_b, box_b, face_box=face_b, tag="pts"
+        )
+        s_inv = pipeline._score_sam_character_candidate(
+            inv_bg_mask, 0.86, depth_b, 0.45, fg_b, box_b, face_box=face_b, tag="box"
+        )
+        self.assertGreater(s_fg, s_inv)
+
 
 if __name__ == "__main__":
     unittest.main()
