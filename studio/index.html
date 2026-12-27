@@ -590,6 +590,9 @@
         <select id="selNewBoneTarget" class="ctx-select" title="Cible de la nouvelle chaîne d'os">
           <option value="char">Personnage principal</option>
         </select>
+        <label class="ctx-inline" style="cursor:pointer;" title="Maillage triangulé Puppet Mesh LBS 64×40 (skinning par sommets sans effet gelée)">
+          <input type="checkbox" id="chkPuppetMeshLBS" checked /> Mesh LBS
+        </label>
         <label class="ctx-inline" style="cursor:pointer;">
           <input type="checkbox" id="chkBonesFreeze" /> Figer
         </label>
@@ -876,6 +879,14 @@
             <div class="slider-label"><span>✨ Scintillements Diamant</span><output id="valSparkle">0.00</output></div>
             <input type="range" id="slSparkle" min="0" max="2" step="0.05" value="0.00" />
           </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>🌟 Balayage Shine Cinéma</span><output id="valShine">0.38</output></div>
+            <input type="range" id="slShine" min="0" max="2" step="0.05" value="0.38" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>Vitesse Balayage Shine</span><output id="valShineSpeed">0.85</output></div>
+            <input type="range" id="slShineSpeed" min="0.2" max="2.5" step="0.05" value="0.85" />
+          </div>
           <div class="slider-row" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
             <div class="slider-label"><span>💡 Éclairage Ciné 3D (Normal Map)</span></div>
             <select id="selLightPreset" class="modal-select">
@@ -937,6 +948,10 @@
           <div class="slider-row">
             <div class="slider-label"><span>Flou Arrière-plan (Lointain)</span><output id="valBgBlur">0.35</output></div>
             <input type="range" id="slBgBlur" min="0" max="2" step="0.05" value="0.35" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>📷 Bokeh Optique Cinéma (DoF)</span><output id="valBgBokeh">0.28</output></div>
+            <input type="range" id="slBgBokeh" min="0" max="2" step="0.05" value="0.28" />
           </div>
         </div>
 

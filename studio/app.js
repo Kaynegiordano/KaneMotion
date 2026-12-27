@@ -62,15 +62,18 @@
     accentColor: "emerald",
     gold: 0.50,
     sparkle: 0.0,
+    shine: 0.38,
+    shineSpeed: 0.85,
     lightPreset: "none",  // none | golden | moonlight | cyber | candle | flashlight
     relightAmp: 0.65,
     specAmp: 0.45,
 
-    // v5.0 Workbench inspection
+    // v5.0 Workbench inspection & v6.0 Puppet Mesh LBS
     exploded3D: false,
     showWireframe: false,
     compareSplit: false,
     comparePos: 0.50,
+    puppetMeshLBS: true,
 
     // Decor / Background controls (tailored for Chiaroscuro Spotlight & Drifting Smoke!)
     bgParallax: 0.42,
@@ -82,6 +85,7 @@
     bgFlowSpeed: 0.80,
     bgFlowRipples: 0.70,
     bgBlur: 0.12,
+    bgBokeh: 0.28,
     fxTheme: "sakura",
     sunbeams: 1.05,
     sunOriginX: 0.92,
@@ -181,8 +185,8 @@
       smile: 0.0, mouthOpen: 0.0, eyebrow: 0.0, blush: 0.0, eyeGlow: 0.38,
       breath: 0.90, chestSwell: 0.85, chestPhysics: 0.35, breathSpeed: 0.82,
       handGesture: 1.15, bodySway: 0.35, charHair: 0.80, capeWind: 0.0, physics3: 0.35, neckShadow: 0.0, bgWind: 0.85,
-      bgBlur: 0.12, fxTheme: "sakura", sunbeams: 1.05, sunOriginX: 0.92, mist: 1.25,
-      dust: 1.05, emissive: 0.55, accentColor: "emerald", gold: 0.50,
+      bgBlur: 0.12, bgBokeh: 0.28, fxTheme: "sakura", sunbeams: 1.05, sunOriginX: 0.92, mist: 1.25,
+      dust: 1.05, emissive: 0.55, accentColor: "emerald", gold: 0.50, shine: 0.42, shineSpeed: 0.85,
       rimLight: 0.0, autoBlink: true, aliveGaze: true,
     },
     temple: {
@@ -190,8 +194,8 @@
       smile: 0.0, mouthOpen: 0.0, eyebrow: 0.0, blush: 0.0, eyeGlow: 0.30,
       breath: 0.85, chestSwell: 0.80, chestPhysics: 0.35, breathSpeed: 0.85,
       handGesture: 0.0, bodySway: 0.25, charHair: 0.65, capeWind: 0.70, physics3: 0.35, neckShadow: 0.0, bgWind: 0.5,
-      bgBlur: 0.22, fxTheme: "temple", sunbeams: 1.10, sunOriginX: 0.08, mist: 0.75,
-      dust: 0.95, emissive: 0.50, accentColor: "gold", gold: 1.15,
+      bgBlur: 0.22, bgBokeh: 0.34, fxTheme: "temple", sunbeams: 1.10, sunOriginX: 0.08, mist: 0.75,
+      dust: 0.95, emissive: 0.50, accentColor: "gold", gold: 1.15, shine: 0.55, shineSpeed: 0.80,
       rimLight: 0.0, autoBlink: true, aliveGaze: true,
     },
     awake: {
@@ -199,8 +203,8 @@
       smile: 0.0, mouthOpen: 0.0, eyebrow: 0.0, blush: 0.0, eyeGlow: 0.25,
       breath: 0.80, chestSwell: 0.75, chestPhysics: 0.30, breathSpeed: 0.92,
       handGesture: 0.0, bodySway: 0.20, charHair: 0.55, capeWind: 0.55, physics3: 0.25, neckShadow: 0.0, bgWind: 0.75,
-      bgBlur: 0.20, fxTheme: "temple", sunbeams: 0.90, sunOriginX: 0.25, mist: 0.45,
-      dust: 0.85, emissive: 0.50, accentColor: "gold", gold: 0.95,
+      bgBlur: 0.20, bgBokeh: 0.26, fxTheme: "temple", sunbeams: 0.90, sunOriginX: 0.25, mist: 0.45,
+      dust: 0.85, emissive: 0.50, accentColor: "gold", gold: 0.95, shine: 0.38, shineSpeed: 0.85,
       rimLight: 0.0, autoBlink: true, aliveGaze: true,
     },
     dreamy: {
@@ -208,8 +212,8 @@
       smile: 0.18, mouthOpen: 0.0, eyebrow: 0.0, blush: 0.18, eyeGlow: 0.25,
       breath: 0.95, chestSwell: 0.95, chestPhysics: 0.40, breathSpeed: 0.74,
       handGesture: 0.0, bodySway: 0.30, charHair: 0.55, capeWind: 0.55, physics3: 0.30, neckShadow: 0.0, bgWind: 0.65,
-      bgBlur: 0.45, fxTheme: "petals", sunbeams: 1.25, sunOriginX: 0.10, mist: 0.95,
-      dust: 1.15, emissive: 0.65, accentColor: "gold", gold: 1.15,
+      bgBlur: 0.45, bgBokeh: 0.58, fxTheme: "petals", sunbeams: 1.25, sunOriginX: 0.10, mist: 0.95,
+      dust: 1.15, emissive: 0.65, accentColor: "gold", gold: 1.15, shine: 0.48, shineSpeed: 0.72,
       rimLight: 0.0, autoBlink: true, aliveGaze: true,
     },
     wink: {
@@ -217,8 +221,8 @@
       smile: 0.45, mouthOpen: 0.0, eyebrow: 0.0, blush: 0.25, eyeGlow: 0.40,
       breath: 0.85, chestSwell: 0.80, chestPhysics: 0.35, breathSpeed: 0.95,
       handGesture: 0.0, bodySway: 0.25, charHair: 0.65, capeWind: 0.65, physics3: 0.35, neckShadow: 0.0, bgWind: 0.65,
-      bgBlur: 0.25, fxTheme: "temple", sunbeams: 1.0, sunOriginX: 0.10, mist: 0.60,
-      dust: 0.95, emissive: 0.65, accentColor: "gold", gold: 1.15,
+      bgBlur: 0.25, bgBokeh: 0.32, fxTheme: "temple", sunbeams: 1.0, sunOriginX: 0.10, mist: 0.60,
+      dust: 0.95, emissive: 0.65, accentColor: "gold", gold: 1.15, shine: 0.45, shineSpeed: 0.90,
       rimLight: 0.0, autoBlink: false, aliveGaze: false,
     },
     breeze: {
@@ -226,8 +230,8 @@
       smile: 0.0, mouthOpen: 0.0, eyebrow: 0.0, blush: 0.0, eyeGlow: 0.35,
       breath: 0.90, chestSwell: 0.85, chestPhysics: 0.45, breathSpeed: 1.0,
       handGesture: 0.0, bodySway: 0.35, charHair: 1.25, capeWind: 1.35, physics3: 0.65, neckShadow: 0.0, bgWind: 1.4,
-      bgBlur: 0.20, fxTheme: "petals", sunbeams: 1.30, sunOriginX: 0.06, mist: 1.05,
-      dust: 1.45, emissive: 0.60, accentColor: "gold", gold: 1.30,
+      bgBlur: 0.20, bgBokeh: 0.30, fxTheme: "petals", sunbeams: 1.30, sunOriginX: 0.06, mist: 1.05,
+      dust: 1.45, emissive: 0.60, accentColor: "gold", gold: 1.30, shine: 0.58, shineSpeed: 1.05,
       rimLight: 0.0, autoBlink: true, aliveGaze: true,
     },
     emerald: {
@@ -235,8 +239,8 @@
       smile: 0.0, mouthOpen: 0.0, eyebrow: 0.0, blush: 0.0, eyeGlow: 0.45,
       breath: 0.85, chestSwell: 0.80, chestPhysics: 0.35, breathSpeed: 0.88,
       handGesture: 0.0, bodySway: 0.25, charHair: 0.70, capeWind: 0.70, physics3: 0.35, neckShadow: 0.0, bgWind: 0.95,
-      bgBlur: 0.40, fxTheme: "emerald", sunbeams: 0.75, sunOriginX: 0.38, mist: 0.80,
-      dust: 1.35, emissive: 1.85, accentColor: "emerald", gold: 1.40,
+      bgBlur: 0.40, bgBokeh: 0.52, fxTheme: "emerald", sunbeams: 0.75, sunOriginX: 0.38, mist: 0.80,
+      dust: 1.35, emissive: 1.85, accentColor: "emerald", gold: 1.40, shine: 0.65, shineSpeed: 0.88,
       rimLight: 0.0, autoBlink: true, aliveGaze: true,
     },
   };
@@ -410,6 +414,126 @@
     }
   `;
 
+  // v6.0 True Forward Vertex Mesh Linear Blend Skinning (LBS) on 64x40 Triangulated ArtMesh (5,120 triangles!)
+  // Evaluates C2-smooth bone weights strictly in REST POSE (zero UV inversion, zero overlapping-bone jelly!)
+  const PUPPET_VERT_SRC = `
+    precision highp float;
+    precision highp int;
+    attribute vec2 aPos;
+    varying vec2 vUv;
+    uniform float uExplode;
+    uniform vec2 uOrbit;
+    uniform float uLayerZ;
+    uniform vec2 uResolution;
+    uniform vec2 uImageSize;
+    uniform float uZoom;
+    uniform vec2 uViewCenter;
+    uniform vec2 uCamera;
+    uniform float uVertParallaxDepth;
+    uniform vec2 uVertParentOffset;
+    uniform vec2 uVertParentPivot;
+    uniform float uVertParentRotAng;
+    uniform float uMeshSkinning;
+    uniform float uMeshFalloff;
+    uniform float uMeshWeldSpan;
+    uniform int uBoneCount;
+    uniform vec4 uBoneSegA[16];
+    uniform vec4 uBoneSegB[16];
+    uniform vec4 uBoneMeta[16];
+
+    vec2 getCoverScaleV() {
+      float canvasAspect = uResolution.x / max(1.0, uResolution.y);
+      float imgAspect = uImageSize.x / max(1.0, uImageSize.y);
+      if (canvasAspect > imgAspect) return vec2(1.0, imgAspect / canvasAspect);
+      return vec2(canvasAspect / imgAspect, 1.0);
+    }
+
+    vec2 rot2V(vec2 v, float a) {
+      float c = cos(a), s = sin(a);
+      return vec2(v.x * c - v.y * s, v.x * s + v.y * c);
+    }
+
+    void main() {
+      vec2 screenUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);
+      vUv = screenUv;
+      vec2 pos2D = aPos;
+
+      if (uMeshSkinning > 0.5 && uBoneCount > 0) {
+        vec2 scale = getCoverScaleV();
+        vec2 baseUv = (screenUv - 0.5) * scale / uZoom + uViewCenter;
+        vec2 restUv = baseUv - uCamera * vec2(0.0085, 0.0055) * uVertParallaxDepth;
+        vec2 restPx = restUv * uImageSize + uVertParentOffset;
+        if (abs(uVertParentRotAng) > 0.00005) {
+          restPx = uVertParentPivot + rot2V(restPx - uVertParentPivot, uVertParentRotAng);
+        }
+
+        vec2 deltaSum = vec2(0.0);
+        float wSum = 0.0;
+        float maxEnv = 0.0;
+        float fallLim = max(1.1, uMeshFalloff);
+        float weldLim = max(0.04, uMeshWeldSpan);
+
+        for (int i = 0; i < 16; i++) {
+          if (i >= uBoneCount) break;
+          vec2 restA = uBoneSegA[i].xy;
+          vec2 restB = uBoneSegA[i].zw;
+          vec2 defA  = uBoneSegB[i].xy;
+          // uBoneSegB.zw = (cos(-cumAng), sin(-cumAng)) -> forward (+cumAng) is (cf = ci, sf = -si)
+          float cf   = uBoneSegB[i].z;
+          float sf   = -uBoneSegB[i].w;
+          float rad0 = max(16.0, uBoneMeta[i].x);
+          float rad1 = max(12.0, uBoneMeta[i].y);
+          float t0   = uBoneMeta[i].z;
+          float t1   = uBoneMeta[i].w;
+
+          vec2 rVec = restB - restA;
+          float rLen2 = max(1.0, dot(rVec, rVec));
+          float u = clamp(dot(restPx - restA, rVec) / rLen2, 0.0, 1.0);
+          vec2 closestRest = restA + rVec * u;
+          float segRad = mix(rad0, rad1, u);
+          float d = length(restPx - closestRest) / segRad;
+          if (d >= fallLim) continue;
+
+          float chainT = mix(t0, t1, u);
+          float rootWeld = pow(max(0.0001, smoothstep(0.0, weldLim, chainT)), 1.30);
+          // Quintic C2 smooth rest-pose envelope
+          float tE = clamp(1.0 - d / fallLim, 0.0, 1.0);
+          float env = tE * tE * tE * (tE * (tE * 6.0 - 15.0) + 10.0);
+          // Rest-pose distance partition weight keeps adjacent bones cleanly separated
+          float jw = (1.0 / (d * d * d * 7.5 + 0.04)) * env;
+
+          vec2 relRest = restPx - restA;
+          vec2 defP = defA + vec2(relRest.x * cf - relRest.y * sf, relRest.x * sf + relRest.y * cf);
+          deltaSum += (defP - restPx) * (jw * rootWeld);
+          wSum += jw;
+          maxEnv = max(maxEnv, env * rootWeld);
+        }
+
+        if (wSum > 0.0005 && maxEnv > 0.0005) {
+          vec2 deltaPx = (deltaSum / wSum) * maxEnv;
+          if (abs(uVertParentRotAng) > 0.00005) {
+            deltaPx = rot2V(deltaPx, -uVertParentRotAng);
+          }
+          vec2 deltaScreenUv = (deltaPx / uImageSize) * (uZoom / scale);
+          pos2D += vec2(deltaScreenUv.x * 2.0, -deltaScreenUv.y * 2.0);
+        }
+      }
+
+      if (uExplode > 0.001) {
+        vec2 cPos = clamp(pos2D, vec2(-1.0), vec2(1.0));
+        vec3 p = vec3(cPos.x * 0.74, cPos.y * 0.74, uLayerZ * uExplode);
+        float cy = cos(uOrbit.x), sy = sin(uOrbit.x);
+        float cx = cos(uOrbit.y), sx = sin(uOrbit.y);
+        vec3 py = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);
+        vec3 pr = vec3(py.x, py.y * cx - py.z * sx, py.y * sx + py.z * cx);
+        float persp = 2.65 / max(0.65, 2.65 - pr.z);
+        gl_Position = vec4(pr.x * persp, pr.y * persp, 0.0, 1.0);
+      } else {
+        gl_Position = vec4(pos2D, 0.0, 1.0);
+      }
+    }
+  `;
+
   // -------- BACKGROUND / DECOR FRAGMENT SHADER --------
   const BG_FRAG_SRC = `
     precision highp float;
@@ -432,6 +556,9 @@
     uniform float uBgFlowSpeed;
     uniform float uBgFlowRipples;
     uniform float uSparkle;
+    uniform float uShine;
+    uniform float uShineSpeed;
+    uniform float uBgBokeh;
     uniform vec3 uAccentColor;
 
     uniform vec2 uResolution;
@@ -692,22 +819,44 @@
         }
       }
 
-      // FAR-ONLY Depth-of-Field Blur!
-      // Keeps bedsheets & pillow touching the character razor-sharp while softening distant curtains/room!
-      float farWeight = 1.0 - smoothstep(0.16, 0.48, d0);
-      if (uBgBlur > 0.02 && farWeight > 0.02 && uViewMode == 0) {
-        float blurPx = uBgBlur * 3.4 * farWeight;
-        vec2 stepUv = vec2(blurPx) / uImageSize;
-        vec3 acc = color * 0.24;
-        acc += texture2D(uBg, clamp(cuv + vec2( stepUv.x,  0.0), 0.001, 0.999)).rgb * 0.11;
-        acc += texture2D(uBg, clamp(cuv + vec2(-stepUv.x,  0.0), 0.001, 0.999)).rgb * 0.11;
-        acc += texture2D(uBg, clamp(cuv + vec2( 0.0,  stepUv.y), 0.001, 0.999)).rgb * 0.11;
-        acc += texture2D(uBg, clamp(cuv + vec2( 0.0, -stepUv.y), 0.001, 0.999)).rgb * 0.11;
-        acc += texture2D(uBg, clamp(cuv + vec2( stepUv.x,  stepUv.y) * 0.75, 0.001, 0.999)).rgb * 0.08;
-        acc += texture2D(uBg, clamp(cuv + vec2(-stepUv.x,  stepUv.y) * 0.75, 0.001, 0.999)).rgb * 0.08;
-        acc += texture2D(uBg, clamp(cuv + vec2( stepUv.x, -stepUv.y) * 0.75, 0.001, 0.999)).rgb * 0.08;
-        acc += texture2D(uBg, clamp(cuv + vec2(-stepUv.x, -stepUv.y) * 0.75, 0.001, 0.999)).rgb * 0.08;
-        color = acc;
+      // FAR-ONLY Optical Bokeh Depth-of-Field (16-Tap Golden-Angle Vogel Disc Aperture + Highlight Bloom!)
+      // Keeps bedsheets & contact surfaces touching the character razor-sharp while blooming distant lights into creamy circular bokeh!
+      float farWeight = 1.0 - smoothstep(0.16, 0.50, d0);
+      float resScBg = max(uImageSize.x, uImageSize.y) / 1920.0;
+      if ((uBgBokeh > 0.015 || uBgBlur > 0.02) && farWeight > 0.02 && uViewMode == 0) {
+        if (uBgBokeh > 0.015) {
+          float bokehPx = (uBgBlur * 2.4 + uBgBokeh * 8.2) * resScBg * farWeight;
+          vec3 bAcc = color * 1.15;
+          float bW = 1.15;
+          for (int k = 0; k < 16; k++) {
+            float fk = float(k);
+            float rad = sqrt((fk + 0.5) / 16.0) * bokehPx;
+            float ang = fk * 2.39996323;
+            vec2 sUv = clamp(cuv + vec2(cos(ang), sin(ang)) * rad / uImageSize, 0.001, 0.999);
+            float sDepth = texture2D(uDepthBg, sUv).r;
+            float sampleFar = 1.0 - smoothstep(0.22, 0.56, sDepth);
+            vec3 sCol = texture2D(uBg, sUv).rgb;
+            float sLuma = dot(sCol, vec3(0.299, 0.587, 0.114));
+            float hiBoost = 1.0 + pow(max(0.0, sLuma - 0.52), 2.15) * (4.2 + uBgBokeh * 5.2) * clamp(uBgBokeh, 0.0, 1.6);
+            float w = mix(0.22, 1.0, sampleFar) * hiBoost;
+            bAcc += sCol * w;
+            bW += w;
+          }
+          color = bAcc / max(0.001, bW);
+        } else {
+          float blurPx = uBgBlur * 3.4 * resScBg * farWeight;
+          vec2 stepUv = vec2(blurPx) / uImageSize;
+          vec3 acc = color * 0.24;
+          acc += texture2D(uBg, clamp(cuv + vec2( stepUv.x,  0.0), 0.001, 0.999)).rgb * 0.11;
+          acc += texture2D(uBg, clamp(cuv + vec2(-stepUv.x,  0.0), 0.001, 0.999)).rgb * 0.11;
+          acc += texture2D(uBg, clamp(cuv + vec2( 0.0,  stepUv.y), 0.001, 0.999)).rgb * 0.11;
+          acc += texture2D(uBg, clamp(cuv + vec2( 0.0, -stepUv.y), 0.001, 0.999)).rgb * 0.11;
+          acc += texture2D(uBg, clamp(cuv + vec2( stepUv.x,  stepUv.y) * 0.75, 0.001, 0.999)).rgb * 0.08;
+          acc += texture2D(uBg, clamp(cuv + vec2(-stepUv.x,  stepUv.y) * 0.75, 0.001, 0.999)).rgb * 0.08;
+          acc += texture2D(uBg, clamp(cuv + vec2( stepUv.x, -stepUv.y) * 0.75, 0.001, 0.999)).rgb * 0.08;
+          acc += texture2D(uBg, clamp(cuv + vec2(-stepUv.x, -stepUv.y) * 0.75, 0.001, 0.999)).rgb * 0.08;
+          color = acc;
+        }
       }
 
       color *= uBgExposure;
@@ -773,6 +922,34 @@
         color += evalBgDiamondSparkle(cuv, isWater, flowStr, m.b, uLoopPhase * 6.2831853);
       }
 
+      // Directional Optical Specular Shine Sweep on Decor Highlights, Water & Luminous Accents
+      if (uShine > 0.005 && uViewMode == 0) {
+        float bgLumNow = dot(color, vec3(0.299, 0.587, 0.114));
+        vec2 shStep = vec2(4.0 * resScBg) / uImageSize;
+        float bgNeigh = (
+          dot(texture2D(uBg, clamp(cuv + vec2( shStep.x, 0.0), 0.001, 0.999)).rgb, vec3(0.299, 0.587, 0.114)) +
+          dot(texture2D(uBg, clamp(cuv - vec2( shStep.x, 0.0), 0.001, 0.999)).rgb, vec3(0.299, 0.587, 0.114))
+        ) * 0.5;
+        float bgSpec = clamp(
+          lightMask * 0.85 + m.b * 0.95 + isWater * flowStr * smoothstep(0.38, 0.82, bgLumNow) * 0.75
+          + smoothstep(0.06, 0.20, bgLumNow - bgNeigh) * smoothstep(0.68, 0.94, bgLumNow) * 0.70,
+          0.0, 1.0
+        );
+        if (bgSpec > 0.015) {
+          float thBg = uLoopPhase * 6.2831853;
+          float spdCyc = max(1.0, floor(uShineSpeed + 0.5));
+          float shT1 = (uLoopMode == 1) ? (thBg * spdCyc) : (uTime * 0.52 * uShineSpeed);
+          float shT2 = (uLoopMode == 1) ? (thBg * spdCyc * 2.0) : (uTime * 0.89 * uShineSpeed);
+          float coord = dot(cuv, vec2(0.80, 0.60));
+          float along = dot(cuv, vec2(-0.60, 0.80));
+          float nBrk = noise(vec2(coord * 8.5 + cos(shT1) * 0.65, along * 5.5 + sin(shT1) * 0.65));
+          float rib1 = pow(0.5 + 0.5 * sin(coord * 7.2 - shT1 * 2.0 + nBrk * 1.5 + uCamera.x * 1.4), 6.5);
+          float rib2 = pow(0.5 + 0.5 * sin(coord * 13.0 - shT2 * 2.0 - along * 2.2 + 1.4), 9.0);
+          vec3 shTint = mix(vec3(1.0, 0.97, 0.91), mix(uSunTint, uAccentColor, 0.28), 0.42);
+          color += shTint * (rib1 * 0.65 + rib2 * 0.45) * bgSpec * uShine * (0.28 + 0.22 * uAudio);
+        }
+      }
+
       if (uViewMode == 4 || uBrushMaskId == 1) {
         color = mix(color, vec3(1.0, 0.25, 0.22), windMask * 0.62);
       } else if (uBrushMaskId == 6) {
@@ -796,6 +973,7 @@
   // -------- CHARACTER RGBA FRAGMENT SHADER (SEAMLESS CLOSED-EYE CURTAIN + CHEST SWELL + GESTURES) --------
   const CHAR_FRAG_SRC = `
     precision highp float;
+    precision highp int;
     varying vec2 vUv;
 
     uniform sampler2D uChar;
@@ -919,7 +1097,10 @@
     uniform vec4 uBoneSegA[16];     // restAx, restAy, restBx, restBy (px)
     uniform vec4 uBoneSegB[16];     // defAx, defAy, cosInv, sinInv
     uniform vec4 uBoneMeta[16];     // radRootPx, radTipPx, chainT0, chainT1
+    uniform float uMeshSkinning;
     uniform float uSparkle;
+    uniform float uShine;
+    uniform float uShineSpeed;
 
     vec2 coverUv(vec2 screenUv) {
       float canvasAspect = uResolution.x / uResolution.y;
@@ -1621,8 +1802,8 @@
         uv += zDisp / uImageSize;
       }
 
-      // 6c. Articulated Multi-Segment Bone Chains (Character Skeleton / Tail / Arms / Hair)
-      if (uBoneCount > 0) {
+      // 6c. Articulated Multi-Segment Bone Chains (Vertex Mesh LBS by default; Fragment fallback when uMeshSkinning < 0.5)
+      if (uBoneCount > 0 && uMeshSkinning < 0.5) {
         uv = applyBoneChainsChar(uv * uImageSize) / uImageSize;
       }
 
@@ -1650,11 +1831,13 @@
         charAlpha = smoothstep(0.05, 0.92, rawAlpha);
       }
 
-      // Sample matched local background color for Cinema VFX Edge Light-Wrap & Backlight-Safe Shadow
+      // Sample matched local background color at true rasterized screen pixel (tracks deformed Puppet Mesh triangles!)
+      vec2 realScreenUv = vec2(gl_FragCoord.x / max(1.0, uResolution.x), 1.0 - gl_FragCoord.y / max(1.0, uResolution.y));
+      vec2 realBaseUv = coverUv(realScreenUv);
       vec3 bgColHere = vec3(0.25);
       float bgLumaHere = 0.25;
       if (uHasBgRef > 0.5 && uViewMode == 0) {
-        vec2 bgSampleUv = clamp(baseUv - (dBgHere - 0.45) * uCamera * vec2(0.0115, 0.0075) * uBgParallax, 0.001, 0.999);
+        vec2 bgSampleUv = clamp(realBaseUv - (dBgHere - 0.45) * uCamera * vec2(0.0115, 0.0075) * uBgParallax, 0.001, 0.999);
         bgColHere = texture2D(uBgRef, bgSampleUv).rgb;
         bgLumaHere = dot(bgColHere, vec3(0.299, 0.587, 0.114));
       }
@@ -1763,6 +1946,41 @@
         color += evalCharDiamondSparkle(cuv, theta);
       }
 
+      // 11b-bis. Multi-Band Directional Specular Shine (Jewelry, Silk Hair Sheen, Satin & Luminous Accents — matte skin protected!)
+      if (uShine > 0.005 && uViewMode == 0) {
+        float cLum = dot(color, vec3(0.299, 0.587, 0.114));
+        vec2 shSt = vec2(3.2 * resScale) / uImageSize;
+        vec4 nE = texture2D(uChar, clamp(cuv + vec2( shSt.x, -shSt.y * 0.6), 0.001, 0.999));
+        vec4 nW = texture2D(uChar, clamp(cuv + vec2(-shSt.x,  shSt.y * 0.6), 0.001, 0.999));
+        float avgN = (dot(nE.rgb, vec3(0.299, 0.587, 0.114)) + dot(nW.rgb, vec3(0.299, 0.587, 0.114))) * 0.5;
+        float hiContrast = smoothstep(0.045, 0.17, cLum - avgN) * smoothstep(0.56, 0.92, cLum);
+        // Strict face/matte-skin protection: inside face oval, only jewelry, gems & hair strands catch directional shine
+        float faceSkinGuard = 1.0 - headWeight * (1.0 - clamp(goldMask * 1.3 + emissiveMask * 1.3 + hairSub * 0.85, 0.0, 1.0));
+        float shineElig = clamp(
+          goldMask * 1.10
+          + emissiveMask * 0.85
+          + hairSub * smoothstep(0.18, 0.68, cLum) * (0.42 + hiContrast * 0.58)
+          + (clothSub * 0.50 + 0.50) * hiContrast * 0.92,
+          0.0, 1.15
+        ) * faceSkinGuard * smoothstep(0.35, 0.90, alpha);
+
+        if (shineElig > 0.015) {
+          float spdCyc = max(1.0, floor(uShineSpeed + 0.5));
+          float shT1 = (uLoopMode == 1) ? (theta * spdCyc) : (uTime * 0.54 * uShineSpeed);
+          float shT2 = (uLoopMode == 1) ? (theta * spdCyc * 2.0) : (uTime * 0.94 * uShineSpeed);
+          float coord = dot(cuv, vec2(0.82, 0.57));
+          float along = dot(cuv, vec2(-0.57, 0.82));
+          float nBrk = noise(vec2(coord * 10.0 + cos(shT1) * 0.7, along * 6.5 + sin(shT1) * 0.7));
+          float rib1 = pow(0.5 + 0.5 * sin(coord * 8.0 - shT1 * 2.0 + nBrk * 1.55 + uCamera.x * 1.8), 6.0);
+          float rib2 = pow(0.5 + 0.5 * sin(coord * 14.5 - shT2 * 2.0 - along * 2.6 + nBrk * 1.1 + 1.9), 9.5);
+          // Soft anisotropic ray bloom along peak specular highlights
+          float rayPeak = max(dot(nE.rgb, vec3(0.299, 0.587, 0.114)) * nE.a, dot(nW.rgb, vec3(0.299, 0.587, 0.114)) * nW.a);
+          float rayGlow = smoothstep(0.74, 0.96, rayPeak) * rib1 * 0.35;
+          vec3 baseShTint = mix(vec3(1.0, 0.97, 0.90), mix(color * 1.55 + vec3(0.15), uAccentColor, 0.28), 0.38);
+          color += baseShTint * ((rib1 * 0.66 + rib2 * 0.52) * shineElig + rayGlow * shineElig) * uShine * (0.36 + 0.22 * uAudio);
+        }
+      }
+
       // 11c. v5.0 Real-Time Normal-Map Cinema Relighting & Interactive 3D Flashlight!
       if (uViewMode == 5) {
         vec3 nVis = (uHasNormalChar > 0.5) ? texture2D(uNormalChar, cuv).rgb : vec3(0.5, 0.5, 1.0);
@@ -1771,7 +1989,7 @@
       }
       if (uRelightAmp > 0.005 && uHasNormalChar > 0.5 && uViewMode == 0) {
         vec3 N = normalize(texture2D(uNormalChar, cuv).rgb * 2.0 - 1.0);
-        vec3 surfPos = vec3(vUv.x * 2.0 - 1.0, -(vUv.y * 2.0 - 1.0), 0.0);
+        vec3 surfPos = vec3(realScreenUv.x * 2.0 - 1.0, -(realScreenUv.y * 2.0 - 1.0), 0.0);
         vec3 L = (uFlashlight > 0.5)
           ? normalize(uLightPos - surfPos)
           : normalize(uLightPos);
@@ -1823,6 +2041,7 @@
 
   const EXTRA_LAYER_FRAG_SRC = `
     precision highp float;
+    precision highp int;
     varying vec2 vUv;
 
     uniform sampler2D uLayer;
@@ -1847,12 +2066,17 @@
     uniform vec2 uParentOffset; // px inherited from character breath/sway (exact same sign as CHAR_FRAG_SRC!)
     uniform float uFollowParent; // 0..1 coupling: locks parallax to character when attached!
     uniform float uZDepth;   // fine per-layer Z parallax offset
-    uniform vec2 uHeadPivot; // px head pivot for headLocked hair/earring layers
-    uniform float uHeadTiltAng; // rad head micro-tilt (0 when not headLocked)
+    uniform float uEffectiveDepth; // resolved hierarchical 3D parallax depth
+    uniform vec2 uParentPivot; // px pivot for parent rotation (head, chest, bone joint, or parent layer)
+    uniform float uParentRotAng; // rad inherited parent rotation in inverse-UV space
     uniform int uBoneCount;
-    uniform vec4 uBoneSegA[12];
-    uniform vec4 uBoneSegB[12];
-    uniform vec4 uBoneMeta[12];
+    uniform vec4 uBoneSegA[16];
+    uniform vec4 uBoneSegB[16];
+    uniform vec4 uBoneMeta[16];
+    uniform float uMeshSkinning;
+    uniform float uShine;
+    uniform float uShineSpeed;
+    uniform vec3 uAccentColor;
 
     vec2 coverUv(vec2 screenUv) {
       float canvasAspect = uResolution.x / uResolution.y;
@@ -1872,7 +2096,7 @@
       vec2 dispSum = vec2(0.0);
       float wSum = 0.0;
       float maxEnv = 0.0;
-      for (int i = 0; i < 12; i++) {
+      for (int i = 0; i < 16; i++) {
         if (i >= uBoneCount) break;
         vec2 restA = uBoneSegA[i].xy;
         vec2 restB = uBoneSegA[i].zw;
@@ -1914,17 +2138,16 @@
 
     void main() {
       vec2 baseUv = coverUv(vUv);
-      // When a layer is welded to the character (uFollowParent -> 1), keep its parallax locked to uLayerSep
-      // so earrings, bangs, and braids NEVER float away from the head during mouse/camera motion!
-      float extraDepth = uLayerSep + uPlacement * 0.075 * (1.0 - uFollowParent * 0.92) + uZDepth;
-      vec2 uv = baseUv - uCamera * vec2(0.0085, 0.0055) * extraDepth;
+      // Resolved hierarchical 3D parallax depth: locks child layer to its parent (character, bone, or parent layer)
+      // so attached hair, earrings, hands, and ribbons NEVER drift apart during mouse/camera motion!
+      vec2 uv = baseUv - uCamera * vec2(0.0085, 0.0055) * uEffectiveDepth;
       vec2 pPx = uv * uImageSize;
 
-      // Hierarchical parent coupling: EXACT same sign & head-tilt rotation as CHAR_FRAG_SRC!
+      // Hierarchical parent transform (Character Body/Head/Chest, Parent Detached Layer, or Bone Joint!)
       pPx += uParentOffset;
-      if (abs(uHeadTiltAng) > 0.00005) {
-        vec2 relH = pPx - uHeadPivot;
-        pPx = uHeadPivot + rot2(relH, uHeadTiltAng);
+      if (abs(uParentRotAng) > 0.00005) {
+        vec2 relPar = pPx - uParentPivot;
+        pPx = uParentPivot + rot2(relPar, uParentRotAng);
       }
 
       float theta = uLoopPhase * 6.2831853;
@@ -1936,9 +2159,10 @@
       float shadeMod = 0.0;
 
       // If this layer has articulated bone chains, apply multi-joint hierarchical skinning
+      // (via Vertex Puppet Mesh LBS when uMeshSkinning > 0.5, or Fragment fallback)
       // and dial back generic mode to subtle secondary micro-flutter so they harmonize seamlessly!
       float modeScale = (uBoneCount > 0) ? 0.22 : 1.0;
-      if (uBoneCount > 0) {
+      if (uBoneCount > 0 && uMeshSkinning < 0.5) {
         pPx = applyBoneChainsLayer(pPx);
       }
       float effAmp = uAmp * modeScale;
@@ -2011,23 +2235,46 @@
       float a = smoothstep(0.06, 0.88, tex.a);
       if (a < 0.004) discard;
       vec3 rgb = tex.rgb * (1.0 + shadeMod);
+      if (uShine > 0.005) {
+        float lLum = dot(rgb, vec3(0.299, 0.587, 0.114));
+        vec2 lSt = vec2(3.0 * resScale) / uImageSize;
+        float nL1 = dot(texture2D(uLayer, clamp(cuv + vec2(lSt.x, -lSt.y * 0.5), 0.001, 0.999)).rgb, vec3(0.299, 0.587, 0.114));
+        float nL2 = dot(texture2D(uLayer, clamp(cuv - vec2(lSt.x, -lSt.y * 0.5), 0.001, 0.999)).rgb, vec3(0.299, 0.587, 0.114));
+        float lSpec = (smoothstep(0.04, 0.16, lLum - (nL1 + nL2) * 0.5) * smoothstep(0.50, 0.88, lLum) + smoothstep(0.76, 0.96, lLum) * 0.45) * smoothstep(0.4, 0.9, a);
+        if (lSpec > 0.015) {
+          float spdCyc = max(1.0, floor(uShineSpeed + 0.5));
+          float shT1 = (uLoopMode == 1) ? (theta * spdCyc) : (uTime * 0.54 * uShineSpeed);
+          float shT2 = (uLoopMode == 1) ? (theta * spdCyc * 2.0) : (uTime * 0.94 * uShineSpeed);
+          float coord = dot(cuv, vec2(0.82, 0.57));
+          float along = dot(cuv, vec2(-0.57, 0.82));
+          float rib1 = pow(0.5 + 0.5 * sin(coord * 8.0 - shT1 * 2.0 + along * 1.4 + uCamera.x * 1.8), 6.0);
+          float rib2 = pow(0.5 + 0.5 * sin(coord * 14.5 - shT2 * 2.0 - along * 2.6 + 1.9), 9.5);
+          vec3 lTint = mix(vec3(1.0, 0.97, 0.90), mix(rgb * 1.5, uAccentColor, 0.25), 0.35);
+          rgb += lTint * (rib1 * 0.65 + rib2 * 0.50) * lSpec * uShine * 0.38;
+        }
+      }
       gl_FragColor = vec4(rgb * a, a);
     }
   `;
 
-  // Subdivided 32x20 Triangular ArtMesh (1,280 triangles = 3,840 vertices!) for smooth 3D perspective & mesh rendering
+  // Subdivided 32x20 Background ArtMesh (1,280 triangles) & 64x40 High-Density Puppet LBS ArtMesh (5,120 triangles!)
   const MESH_COLS = 32;
   const MESH_ROWS = 20;
   const MESH_VERT_COUNT = MESH_COLS * MESH_ROWS * 6;
-  function createSubdividedMeshVertices() {
-    const verts = new Float32Array(MESH_VERT_COUNT * 2);
+  const PUPPET_MESH_COLS = 64;
+  const PUPPET_MESH_ROWS = 40;
+  const PUPPET_MESH_VERT_COUNT = PUPPET_MESH_COLS * PUPPET_MESH_ROWS * 6;
+
+  function createGridMeshVertices(cols, rows, bound = 1.0) {
+    const verts = new Float32Array(cols * rows * 6 * 2);
     let ptr = 0;
-    for (let j = 0; j < MESH_ROWS; j++) {
-      const y0 = -1 + (2 * j) / MESH_ROWS;
-      const y1 = -1 + (2 * (j + 1)) / MESH_ROWS;
-      for (let i = 0; i < MESH_COLS; i++) {
-        const x0 = -1 + (2 * i) / MESH_COLS;
-        const x1 = -1 + (2 * (i + 1)) / MESH_COLS;
+    const span = bound * 2.0;
+    for (let j = 0; j < rows; j++) {
+      const y0 = -bound + (span * j) / rows;
+      const y1 = -bound + (span * (j + 1)) / rows;
+      for (let i = 0; i < cols; i++) {
+        const x0 = -bound + (span * i) / cols;
+        const x1 = -bound + (span * (i + 1)) / cols;
         verts[ptr++] = x0; verts[ptr++] = y0;
         verts[ptr++] = x1; verts[ptr++] = y0;
         verts[ptr++] = x0; verts[ptr++] = y1;
@@ -2038,9 +2285,11 @@
     }
     return verts;
   }
-  const SUBDIV_MESH_VERTS = createSubdividedMeshVertices();
+  const SUBDIV_MESH_VERTS = createGridMeshVertices(MESH_COLS, MESH_ROWS, 1.0);
+  // 8% border overscan on Puppet ArtMesh ensures inward bone bends near viewport edges never clip!
+  const PUPPET_MESH_VERTS = createGridMeshVertices(PUPPET_MESH_COLS, PUPPET_MESH_ROWS, 1.08);
 
-  function buildProgram(gl, vSrc, fSrc, uniformNames) {
+  function buildProgram(gl, vSrc, fSrc, uniformNames, meshVerts = SUBDIV_MESH_VERTS) {
     const compile = (type, src) => {
       const sh = gl.createShader(type);
       gl.shaderSource(sh, src);
@@ -2051,19 +2300,19 @@
     const prog = gl.createProgram();
     gl.attachShader(prog, compile(gl.VERTEX_SHADER, vSrc));
     gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fSrc));
+    gl.bindAttribLocation(prog, 0, "aPos");
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
     gl.useProgram(prog);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, SUBDIV_MESH_VERTS, gl.STATIC_DRAW);
-    const aPos = gl.getAttribLocation(prog, "aPos");
-    gl.enableVertexAttribArray(aPos);
-    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.bufferData(gl.ARRAY_BUFFER, meshVerts, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
     const U = {};
     uniformNames.forEach((n) => { U[n] = gl.getUniformLocation(prog, n); });
-    return { prog, U };
+    return { prog, U, buf };
   }
 
   const bgProg = buildProgram(bgGL, VERT_SRC, BG_FRAG_SRC, [
@@ -2071,14 +2320,16 @@
     "uBg", "uDepthBg", "uBgMasks", "uBgFlow", "uNormalBg", "uHasNormalBg",
     "uRelightAmp", "uSpecAmp", "uLightPos", "uKeyColor", "uFillColor", "uFlashlight",
     "uHasBgFlow", "uBgFlowAmp", "uBgFlowSpeed", "uBgFlowRipples",
-    "uSparkle", "uAccentColor",
+    "uSparkle", "uShine", "uShineSpeed", "uBgBokeh", "uAccentColor",
     "uResolution", "uImageSize", "uZoom", "uViewCenter",
     "uTime", "uLoopMode", "uLoopPhase", "uViewMode", "uBrushMaskId", "uCamera", "uBgParallax", "uBgWind",
     "uBgBlur", "uSunbeams", "uSunOriginX", "uSunTint", "uBgExposure", "uAudio",
-  ]);
+  ], SUBDIV_MESH_VERTS);
 
-  const charProg = buildProgram(charGL, VERT_SRC, CHAR_FRAG_SRC, [
+  const charProg = buildProgram(charGL, PUPPET_VERT_SRC, CHAR_FRAG_SRC, [
     "uExplode", "uOrbit", "uLayerZ",
+    "uVertParallaxDepth", "uVertParentOffset", "uVertParentPivot", "uVertParentRotAng",
+    "uMeshSkinning", "uMeshFalloff", "uMeshWeldSpan",
     "uChar", "uDepthChar", "uCharMasks", "uEyesClosed", "uBlinkAtlas", "uAtlasRect", "uAtlasFrames",
     "uPoseAtlas", "uPoseRect", "uPoseGrid", "uPoseShifts", "uMouthShifts", "uChinY", "uHeadYaw", "uHeadPitch",
     "uExprAtlas", "uExprRect", "uExprFrames", "uSmile", "uMouthOpen", "uEyebrow",
@@ -2091,20 +2342,24 @@
     "uHand1", "uHand1Meta", "uHand2", "uHand2Meta",
     "uBreathPhase", "uBreathAmp", "uChestSwell", "uChestSpring",
     "uHandGesture", "uBodySway", "uCharHair", "uCapeWind", "uBlush", "uEyeGlow",
-    "uRimLight", "uEmissive", "uAccentColor", "uGold", "uSparkle", "uAudio",
+    "uRimLight", "uEmissive", "uAccentColor", "uGold", "uSparkle", "uShine", "uShineSpeed", "uAudio",
     "uEyeL", "uEyeR", "uEyeAngle", "uBlinkL", "uBlinkR", "uGaze",
     "uPinCount", "uPins", "uPinMeta",
     "uCustomZoneCount", "uCustomZonesA", "uCustomZonesB", "uCustomZonesC",
     "uBoneCount", "uBoneSegA", "uBoneSegB", "uBoneMeta",
-  ]);
+  ], PUPPET_MESH_VERTS);
 
-  const extraLayerProg = buildProgram(charGL, VERT_SRC, EXTRA_LAYER_FRAG_SRC, [
+  const extraLayerProg = buildProgram(charGL, PUPPET_VERT_SRC, EXTRA_LAYER_FRAG_SRC, [
     "uExplode", "uOrbit", "uLayerZ",
+    "uVertParallaxDepth", "uVertParentOffset", "uVertParentPivot", "uVertParentRotAng",
+    "uMeshSkinning", "uMeshFalloff", "uMeshWeldSpan",
     "uLayer", "uResolution", "uImageSize", "uZoom", "uViewCenter", "uTime", "uLoopMode", "uLoopPhase",
     "uCamera", "uLayerSep", "uBreathPhase", "uEdgeSoftness",
-    "uMode", "uPivot", "uBbox", "uAmp", "uSpeed", "uPlacement", "uParentOffset", "uFollowParent", "uZDepth", "uHeadPivot", "uHeadTiltAng",
+    "uMode", "uPivot", "uBbox", "uAmp", "uSpeed", "uPlacement", "uParentOffset", "uFollowParent", "uZDepth",
+    "uEffectiveDepth", "uParentPivot", "uParentRotAng",
     "uBoneCount", "uBoneSegA", "uBoneSegB", "uBoneMeta",
-  ]);
+    "uShine", "uShineSpeed", "uAccentColor",
+  ], PUPPET_MESH_VERTS);
 
   const extraLayerTextures = new Map(); // layerId -> WebGLTexture
   const detachState = {
@@ -2356,11 +2611,18 @@
     const taper = Math.max(0.35, Math.min(1.35, c.taper ?? 0.78));
 
     const speedFreq = style === "limb" ? 0.92 : (style === "silk" ? 1.05 : (style === "cloth" ? 1.24 : 1.42));
+    const spdCyc = Math.max(1, Math.round(spd));
     const tBase = loopMode === 1
-      ? (theta * Math.max(1, Math.round(spd)) + phase)
+      ? (theta * spdCyc + phase)
       : (timeSec * speedFreq * spd + phase);
+    // Track 2 (Breathing & Posture Coupling) & Track 3 (Multi-Harmonic Secondary Micro-Life, 100% periodic in loop mode!)
+    const breathTrack = c.breathTrack !== undefined ? Number(c.breathTrack) : (style === "limb" ? 1.0 : 0.42);
+    const microTrack = c.microTrack !== undefined ? Number(c.microTrack) : (style === "limb" ? 0.22 : 0.35);
+    const tSlowTrack = loopMode === 1 ? (theta + phase * 0.7) : (timeSec * speedFreq * spd * 0.53 + phase * 0.7);
+    const tMicroTrack = loopMode === 1 ? (theta * Math.max(2, spdCyc * 2 + 1) - phase * 0.5) : (timeSec * speedFreq * spd * 1.618 - phase * 0.5);
 
     const defPts = nSeg > 0 ? [[pts[0][0], pts[0][1]]] : [];
+    const jointAngles = nSeg > 0 ? [0.0] : [];
     const segs = [];
     let defX = nSeg > 0 ? pts[0][0] : 0;
     let defY = nSeg > 0 ? pts[0][1] : 0;
@@ -2377,29 +2639,39 @@
 
       if (amp > 0.002) {
         if (style === "silk") {
-          // Asymmetric velvety breeze swell + smooth progressive tip follow-through
+          // Track 1: Asymmetric velvety breeze swell + smooth progressive tip follow-through
           const lag = k * (0.95 - stiff * 0.52);
           const swell = Math.pow(0.5 + 0.5 * Math.sin(tBase - lag), 1.65) - 0.38;
           const drift = Math.sin(tBase * 2.0 - lag * 1.35 + 0.7) * 0.28 * (1.0 - stiff * 0.5);
           segAng = (swell * (0.048 + k * 0.022 * (1.0 - stiff * 0.4)) + drift * 0.018) * amp;
+          // Track 2 + Track 3: Gentle breathing gravity settle + golden-ratio counter-harmonic S-whip
+          const bSettle = (breathWave - 0.5) * 0.016 * breathTrack * (0.55 + 0.45 * frac1);
+          const mWhip = (Math.sin(tSlowTrack - lag * 0.65 + 1.1) * 0.014 + Math.cos(tMicroTrack - k * 1.15) * 0.010 * (1.0 - stiff * 0.45)) * microTrack;
+          segAng += (bSettle + mWhip) * amp;
         } else if (style === "cloth") {
-          // Fluid travelling S-wave for dresses, capes & sheer veils
+          // Track 1: Fluid travelling S-wave for dresses, capes & sheer veils
           const lag = k * (1.28 - stiff * 0.65);
           const w1 = Math.sin(tBase - lag) * (0.042 + k * 0.026 * (1.0 - stiff * 0.45));
           const w2 = Math.cos(tBase * 2.0 - lag * 1.5 + 0.6) * 0.018 * (1.0 - stiff * 0.55);
           segAng = (w1 + w2) * amp;
+          const bSettle = (breathWave - 0.5) * 0.018 * breathTrack * (0.5 + 0.5 * frac1);
+          const mWave = (Math.sin(tSlowTrack - lag * 0.8 + 0.5) * 0.015 + Math.sin(tMicroTrack - k * 1.3) * 0.011 * (1.0 - stiff * 0.5)) * microTrack;
+          segAng += (bSettle + mWave) * amp;
         } else if (style === "limb") {
-          // Gentle, anatomically grounded breathing-coupled articulation (zero noodle wobble!)
+          // Track 1 + Track 2: Anatomically grounded breathing-coupled articulation (zero noodle wobble!)
           const lag = k * (0.55 - stiff * 0.30);
-          const bCoup = (breathWave - 0.5) * 0.026;
+          const bCoup = (breathWave - 0.5) * 0.026 * breathTrack;
           const w1 = Math.sin(tBase - lag) * (0.026 + k * 0.012 * (1.0 - stiff * 0.55));
-          segAng = (w1 + bCoup * (k === 0 ? 1.0 : 0.45)) * amp;
+          const mSubtle = Math.sin(tSlowTrack - lag * 0.5 + 1.3) * 0.011 * (1.0 - stiff * 0.45) * microTrack;
+          segAng = (w1 + bCoup * (k === 0 ? 1.0 : 0.45) + mSubtle) * amp;
         } else {
           // ribbon / tail: expressive graceful multi-harmonic S-whip
           const lag = k * (1.35 - stiff * 0.72);
           const w1 = Math.sin(tBase - lag) * (0.052 + k * 0.030 * (1.0 - stiff * 0.42));
           const w2 = Math.sin(tBase * 2.0 - lag * 1.45 + 0.9) * 0.022 * (1.0 - stiff * 0.58);
-          segAng = (w1 + w2) * amp;
+          const bSettle = (breathWave - 0.5) * 0.015 * breathTrack;
+          const mWhip = (Math.cos(tSlowTrack - lag * 0.75) * 0.016 + Math.sin(tMicroTrack - k * 1.35 + 0.4) * 0.013 * (1.0 - stiff * 0.45)) * microTrack;
+          segAng = (w1 + w2 + bSettle + mWhip) * amp;
         }
       }
       cumAng += segAng;
@@ -2419,8 +2691,315 @@
       defX += rx * cf - ry * sf;
       defY += rx * sf + ry * cf;
       defPts.push([defX, defY]);
+      jointAngles.push(cumAng);
     }
-    return { segs, defPts, amp };
+    return { segs, defPts, jointAngles, amp };
+  }
+
+  function wouldCreateLayerCycle(childLayerId, candidateParentSpec) {
+    if (!candidateParentSpec || !String(candidateParentSpec).startsWith("layer:")) return false;
+    const layers = Array.isArray(rig.extraLayers) ? rig.extraLayers : [];
+    const byId = new Map(layers.map((l) => [l.id, l]));
+    let curId = String(candidateParentSpec).slice(6);
+    const seen = new Set([childLayerId]);
+    let steps = 0;
+    while (curId && steps < 16) {
+      if (seen.has(curId)) return true;
+      seen.add(curId);
+      const node = byId.get(curId);
+      if (!node) break;
+      const pid = String(node.parentId || "auto");
+      if (pid.startsWith("layer:")) {
+        curId = pid.slice(6);
+      } else if (pid.startsWith("bone:")) {
+        const cid = pid.split(":")[1];
+        const ch = (rig.boneChains || []).find((c) => c && c.id === cid);
+        curId = (ch && ch.target && ch.target !== "char") ? ch.target : "";
+      } else {
+        curId = "";
+      }
+      steps++;
+    }
+    return false;
+  }
+
+  function evalLayerLocalInverseAtPoint(lyr, qx, qy, ctx) {
+    const theta = ctx.loopPhase * Math.PI * 2.0;
+    const spd = lyr.speed ?? 1.0;
+    const t1 = ctx.loopMode === 1 ? theta : (ctx.time * 1.15 * spd);
+    const t2 = ctx.loopMode === 1 ? (theta * 2.0) : (ctx.time * 1.95 * spd);
+    const t3 = ctx.loopMode === 1 ? (theta * 3.0) : (ctx.time * 2.85 * spd);
+    const bb = lyr.bbox || [0, 0, IMG_W, IMG_H];
+    const span = Math.max(48.0, Math.max(bb[2] || IMG_W, bb[3] || IMG_H));
+    const resScale = ctx.resScale;
+    const pivX = lyr.pivotX ?? IMG_W * 0.5;
+    const pivY = lyr.pivotY ?? IMG_H * 0.5;
+
+    let pX = qx;
+    let pY = qy;
+    let invRot = 0.0;
+
+    // 1. Evaluate active bone chains attached directly to this parent layer at (qx, qy)
+    const lyrBones = packBoneChainUniforms(lyr.id, 12, ctx.time, ctx.loopMode, ctx.loopPhase, ctx.freeze, ctx.windGust, ctx.breathWave);
+    if (lyrBones.count > 0) {
+      let dispX = 0, dispY = 0, wSum = 0, maxEnv = 0, rotSum = 0;
+      for (let i = 0; i < lyrBones.count; i++) {
+        const rAx = lyrBones.segA[i * 4], rAy = lyrBones.segA[i * 4 + 1];
+        const rBx = lyrBones.segA[i * 4 + 2], rBy = lyrBones.segA[i * 4 + 3];
+        const dAx = lyrBones.segB[i * 4], dAy = lyrBones.segB[i * 4 + 1];
+        const ci = lyrBones.segB[i * 4 + 2], si = lyrBones.segB[i * 4 + 3];
+        const rad0 = Math.max(18.0, lyrBones.meta[i * 4]);
+        const rad1 = Math.max(14.0, lyrBones.meta[i * 4 + 1]);
+        const t0 = lyrBones.meta[i * 4 + 2], t1m = lyrBones.meta[i * 4 + 3];
+        const rVx = rBx - rAx, rVy = rBy - rAy;
+        const dBx = dAx + (rVx * ci + rVy * si), dBy = dAy + (-rVx * si + rVy * ci);
+        const abX = dBx - dAx, abY = dBy - dAy;
+        const ab2 = Math.max(1.0, abX * abX + abY * abY);
+        const u = Math.max(0.0, Math.min(1.0, ((pX - dAx) * abX + (pY - dAy) * abY) / ab2));
+        const clX = dAx + abX * u, clY = dAy + abY * u;
+        const segRad = rad0 + (rad1 - rad0) * u;
+        const d = Math.hypot(pX - clX, pY - clY) / segRad;
+        if (d >= 2.1) continue;
+        const chainT = t0 + (t1m - t0) * u;
+        const rwT = Math.max(0.0, Math.min(1.0, chainT / 0.18));
+        const rootWeld = Math.pow(rwT * rwT * (3.0 - 2.0 * rwT), 1.25);
+        let env = Math.max(0.0, Math.min(1.0, 1.0 - d / 2.1));
+        env = env * env * (3.0 - 2.0 * env);
+        const jw = (1.0 / (d * d * 3.5 + 0.06)) * env;
+        const relX = pX - dAx, relY = pY - dAy;
+        const restPX = rAx + (relX * ci - relY * si);
+        const restPY = rAy + (relX * si + relY * ci);
+        dispX += (restPX - pX) * (jw * rootWeld);
+        dispY += (restPY - pY) * (jw * rootWeld);
+        rotSum += Math.atan2(si, ci) * (jw * rootWeld);
+        wSum += jw;
+        maxEnv = Math.max(maxEnv, env * rootWeld);
+      }
+      if (wSum > 0.0005 && maxEnv > 0.001) {
+        pX += (dispX / wSum) * maxEnv;
+        pY += (dispY / wSum) * maxEnv;
+        invRot += (rotSum / wSum) * maxEnv;
+      }
+    }
+
+    // 2. Evaluate procedural mode of parent layer
+    const modeScale = lyrBones.count > 0 ? 0.22 : 1.0;
+    const effAmp = ctx.freeze ? 0.0 : (lyr.amplitude ?? 1.0) * modeScale;
+    const mode = lyr.mode || "swing";
+    if (effAmp > 0.0005) {
+      if (mode === "swing") {
+        const ang = (Math.sin(t1) * 0.048 + (ctx.breathWave - 0.5) * 0.024) * effAmp;
+        const relX = pX - pivX, relY = pY - pivY;
+        const c = Math.cos(-ang), s = Math.sin(-ang);
+        const bobX = Math.cos(t1) * 2.4 * resScale * effAmp;
+        const bobY = (-Math.sin(t1) * 3.2 - ctx.breathWave * 2.6) * resScale * effAmp;
+        pX = pivX + (relX * c - relY * s) - bobX;
+        pY = pivY + (relX * s + relY * c) - bobY;
+        invRot += -ang;
+      } else if (mode === "ribbon") {
+        const relX = pX - pivX, relY = pY - pivY;
+        const rLen = Math.hypot(relX, relY);
+        const dist = rLen / span;
+        const wT = Math.max(0.0, Math.min(1.0, (dist - 0.04) / 0.64));
+        const w = wT * wT * (3.0 - 2.0 * wT);
+        const dirX = rLen > 2.0 ? relX / rLen : 1.0;
+        const dirY = rLen > 2.0 ? relY / rLen : 0.0;
+        const perpX = -dirY, perpY = dirX;
+        const w1 = Math.sin(dist * 7.2 - t2) * 22.0 * resScale;
+        const w2 = Math.cos(dist * 12.5 - t3 + 1.1) * 9.0 * resScale;
+        const along = Math.sin(dist * 5.0 - t1) * 5.5 * resScale;
+        pX -= (perpX * (w1 + w2) + dirX * along) * w * effAmp;
+        pY -= (perpY * (w1 + w2) + dirY * along) * w * effAmp;
+      } else if (mode === "cape") {
+        const relY = Math.max(0.0, Math.min(1.0, (pY - bb[1]) / Math.max(32.0, bb[3] || IMG_H)));
+        const wT = Math.max(0.0, Math.min(1.0, (relY - 0.05) / 0.80));
+        const w = wT * wT * (3.0 - 2.0 * wT);
+        const c1 = Math.sin(relY * 6.5 - t2 + (pX - bb[0]) * 0.012 / resScale);
+        const c2 = Math.cos(relY * 11.0 - t3 - (pX - bb[0]) * 0.018 / resScale) * 0.42;
+        pX -= (c1 + c2) * 22.0 * resScale * w * effAmp;
+        pY -= (c1 * 0.35 - c2 * 0.25) * 9.0 * resScale * w * effAmp;
+      } else if (mode === "float") {
+        const ang = Math.sin(t1 * 0.85) * 0.032 * effAmp;
+        const relX = pX - pivX, relY = pY - pivY;
+        const c = Math.cos(-ang), s = Math.sin(-ang);
+        const hovX = Math.cos(t1 * 0.75) * 6.0 * resScale * effAmp;
+        const hovY = Math.sin(t1) * 11.0 * resScale * effAmp;
+        pX = pivX + (relX * c - relY * s) - hovX;
+        pY = pivY + (relX * s + relY * c) - hovY;
+        invRot += -ang;
+      } else if (mode === "breathe_part") {
+        const cyc = (ctx.breathWave - 0.5) * 1.35 + Math.sin(t1 * 0.9) * 0.32;
+        const relX = pX - pivX, relY = pY - pivY;
+        const dist = Math.hypot(relX, relY) / span;
+        const wT = Math.max(0.0, Math.min(1.0, (dist - 0.03) / 0.42));
+        const w = wT * wT * (3.0 - 2.0 * wT);
+        const ang = cyc * 0.055 * effAmp * w;
+        const c = Math.cos(-ang), s = Math.sin(-ang);
+        const expF = cyc * 0.032 * effAmp * w;
+        pX = pivX + (relX * c - relY * s) - relX * expF;
+        pY = pivY + (relX * s + relY * c) - relY * expF;
+        invRot += -ang;
+      }
+    }
+    return { invDx: pX - qx, invDy: pY - qy, invRot };
+  }
+
+  function resolveExtraLayerParentTransform(lyr, ctx, visited = new Set()) {
+    const place = lyr.placement || "front";
+    const placeDepth = place === "bg_mid" ? -1.8 : (place === "back" ? -1.0 : 1.0);
+    const fp = lyr.followParent !== undefined ? Number(lyr.followParent) : (place === "bg_mid" ? 0.0 : 0.72);
+    const zDepth = Number(lyr.zDepth ?? 0.0);
+    const ownUnlinkedDepth = state.layerSep + placeDepth * 0.075;
+    const pivX = lyr.pivotX ?? IMG_W * 0.5;
+    const pivY = lyr.pivotY ?? IMG_H * 0.5;
+    const pid = String(lyr.parentId || "auto");
+
+    if (ctx.freeze || pid === "none" || fp <= 0.0005) {
+      const effDepth = pid === "none"
+        ? (ownUnlinkedDepth + zDepth)
+        : (state.layerSep + placeDepth * 0.075 * (1.0 - fp * 0.92) + zDepth);
+      return { offX: 0.0, offY: 0.0, pivX: ctx.hpX, pivY: ctx.hpY, rotRad: 0.0, effDepth };
+    }
+
+    const smooth01 = (v) => {
+      const c = Math.max(0.0, Math.min(1.0, v));
+      return c * c * (3.0 - 2.0 * c);
+    };
+
+    if (pid === "char_head") {
+      const pNormH = Math.max(0, Math.min(1, ctx.hpY / Math.max(1, IMG_H)));
+      const swayWH = smooth01((0.95 - pNormH) / (0.95 - 0.24));
+      const breathLiftH = -ctx.breathWave * 1.95 * ctx.resScale * state.breath;
+      let poseOffX = 0.0, poseOffY = 0.0;
+      if (textures.char.hasPoseAtlas && rig.poseAtlas) {
+        const ys = rig.poseAtlas.yawShiftPx || [0, 0];
+        const ps = rig.poseAtlas.pitchShiftPx || [0, 0];
+        poseOffX = (-ctx.headYaw * ys[0] + ctx.headPitch * ps[0]) * 0.65;
+        poseOffY = (-ctx.headYaw * ys[1] + ctx.headPitch * ps[1]) * 0.65;
+      }
+      const coupleX = -ctx.headYaw * 2.6 * ctx.resScale;
+      const coupleY = -ctx.headPitch * 1.6 * ctx.resScale;
+      return {
+        offX: (ctx.baseSwayX * swayWH + coupleX - poseOffX) * fp,
+        offY: (ctx.baseSwayY * swayWH + breathLiftH + coupleY - poseOffY) * fp,
+        pivX: ctx.hpX,
+        pivY: ctx.hpY,
+        rotRad: ctx.headTiltRad * fp,
+        effDepth: state.layerSep + placeDepth * 0.075 * (1.0 - fp * 0.92) + zDepth,
+      };
+    }
+
+    if (pid === "char_chest") {
+      const pNormC = Math.max(0, Math.min(1, pivY / Math.max(1, IMG_H)));
+      const swayWC = smooth01((0.95 - pNormC) / (0.95 - 0.24));
+      const toChestX = pivX - ctx.cpX;
+      const toChestY = pivY - ctx.cpY;
+      const cRad = Math.max(28.0, ctx.cpRad);
+      const cDist = Math.hypot(toChestX / (cRad * 1.15), toChestY / (cRad * 0.92));
+      const chestBell = Math.exp(-cDist * cDist * 2.05);
+      const swellF = ctx.breathWave * state.chestSwell * 0.038 * chestBell;
+      const chestInvX = -0.35 * ctx.resScale * ctx.breathWave * state.breath
+        - toChestX * swellF
+        + (-0.45 * ctx.resScale * ctx.breathWave * state.chestSwell + ctx.chestSpringX * 0.68 * ctx.resScale) * chestBell;
+      const chestInvY = -3.2 * ctx.resScale * ctx.breathWave * state.breath
+        - toChestY * swellF
+        + (-3.5 * ctx.resScale * ctx.breathWave * state.chestSwell + ctx.chestSpringY * 0.68 * ctx.resScale) * chestBell;
+      return {
+        offX: (ctx.baseSwayX * swayWC + chestInvX) * fp,
+        offY: (ctx.baseSwayY * swayWC + chestInvY) * fp,
+        pivX: ctx.cpX,
+        pivY: ctx.cpY,
+        rotRad: 0.0,
+        effDepth: state.layerSep + placeDepth * 0.075 * (1.0 - fp * 0.92) + zDepth,
+      };
+    }
+
+    if (pid.startsWith("bone:") && visited.size < 8) {
+      const parts = pid.split(":");
+      const chainId = parts[1];
+      const jointTag = parts[2] || "tip";
+      const chain = (Array.isArray(rig.boneChains) ? rig.boneChains : []).find((c) => c && c.id === chainId);
+      if (chain && chain.enabled !== false && Array.isArray(chain.joints) && chain.joints.length >= 2) {
+        const solved = solveBoneChainFK(chain, ctx.time, ctx.loopMode, ctx.loopPhase, ctx.freeze, ctx.windGust, ctx.breathWave);
+        const jIdx = jointTag === "root"
+          ? 0
+          : (jointTag === "mid" ? Math.max(1, Math.floor((chain.joints.length - 1) * 0.5)) : chain.joints.length - 1);
+        const restJ = chain.joints[jIdx];
+        const defJ = (solved.defPts && solved.defPts[jIdx]) ? solved.defPts[jIdx] : restJ;
+        const jAng = (solved.jointAngles && solved.jointAngles[jIdx]) ? solved.jointAngles[jIdx] : 0.0;
+
+        let hostOffX = 0.0, hostOffY = 0.0, hostRot = 0.0, hostDepth = state.layerSep;
+        if (chain.target && chain.target !== "char") {
+          const hostLyr = (rig.extraLayers || []).find((l) => l && l.id === chain.target);
+          if (hostLyr && !visited.has(hostLyr.id)) {
+            const nextV = new Set(visited);
+            nextV.add(lyr.id);
+            const hPar = resolveExtraLayerParentTransform(hostLyr, ctx, nextV);
+            hostOffX = hPar.offX;
+            hostOffY = hPar.offY;
+            hostRot = hPar.rotRad;
+            hostDepth = hPar.effDepth;
+          }
+        } else {
+          const pNormB = Math.max(0, Math.min(1, restJ[1] / Math.max(1, IMG_H)));
+          const swayWB = smooth01((0.95 - pNormB) / (0.95 - 0.24));
+          hostOffX = ctx.baseSwayX * swayWB;
+          hostOffY = ctx.baseSwayY * swayWB - ctx.breathWave * 2.2 * ctx.resScale * state.breath * swayWB;
+        }
+        return {
+          offX: ((restJ[0] - defJ[0]) + hostOffX) * fp,
+          offY: ((restJ[1] - defJ[1]) + hostOffY) * fp,
+          pivX: restJ[0],
+          pivY: restJ[1],
+          rotRad: (-jAng + hostRot) * fp,
+          effDepth: ownUnlinkedDepth * (1.0 - fp * 0.92) + hostDepth * (fp * 0.92) + zDepth,
+        };
+      }
+    }
+
+    if (pid.startsWith("layer:") && visited.size < 8) {
+      const parentLayerId = pid.slice(6);
+      const pLyr = (Array.isArray(rig.extraLayers) ? rig.extraLayers : []).find((l) => l && l.id === parentLayerId);
+      if (pLyr && pLyr.id !== lyr.id && !visited.has(pLyr.id)) {
+        const nextV = new Set(visited);
+        nextV.add(lyr.id);
+        const pPar = resolveExtraLayerParentTransform(pLyr, ctx, nextV);
+        // Evaluate how pLyr maps child's pivot (pivX, pivY) back to rest space
+        let qX = pivX + pPar.offX;
+        let qY = pivY + pPar.offY;
+        if (Math.abs(pPar.rotRad) > 0.00005) {
+          const rx = qX - pPar.pivX, ry = qY - pPar.pivY;
+          const c = Math.cos(pPar.rotRad), s = Math.sin(pPar.rotRad);
+          qX = pPar.pivX + (rx * c - ry * s);
+          qY = pPar.pivY + (rx * s + ry * c);
+        }
+        const loc = evalLayerLocalInverseAtPoint(pLyr, qX, qY, ctx);
+        const netInvDx = (qX + loc.invDx) - pivX;
+        const netInvDy = (qY + loc.invDy) - pivY;
+        return {
+          offX: netInvDx * fp,
+          offY: netInvDy * fp,
+          pivX,
+          pivY,
+          rotRad: (pPar.rotRad + loc.invRot) * fp,
+          effDepth: ownUnlinkedDepth * (1.0 - fp * 0.92) + pPar.effDepth * (fp * 0.92) + zDepth,
+        };
+      }
+    }
+
+    // Default "auto" / "char_body": 100% backward-compatible character body/head coupling
+    const pNormY = Math.max(0, Math.min(1, pivY / Math.max(1, IMG_H)));
+    const swayW = smooth01((0.95 - pNormY) / (0.95 - 0.24));
+    const headLock = (pid === "auto") && Boolean(lyr.headLocked || /hair|cheveu|wisp|m[eè]che|boucle|earring/i.test(lyr.name || ""));
+    const breathLiftY = -ctx.breathWave * (headLock ? 1.95 : 2.4) * ctx.resScale * state.breath;
+    return {
+      offX: ctx.baseSwayX * swayW * fp,
+      offY: (ctx.baseSwayY * swayW + breathLiftY) * fp,
+      pivX: ctx.hpX,
+      pivY: ctx.hpY,
+      rotRad: headLock ? (ctx.headTiltRad * fp) : 0.0,
+      effDepth: state.layerSep + placeDepth * 0.075 * (1.0 - fp * 0.92) + zDepth,
+    };
   }
 
   function packBoneChainUniforms(targetKey, maxSegs, timeSec, loopMode, loopPhase, freeze, windGust = 0.0, breathWave = 0.5) {
@@ -3188,12 +3767,14 @@
     if (state.showWireframe) {
       edCtx.save();
       edCtx.scale(dpr, dpr);
-      const cols = MESH_COLS;
-      const rows = MESH_ROWS;
+      const cols = 40;
+      const rows = 24;
       const tAnim = runtime.lastAnimTime || 0;
       const breathW = runtime.lastBreathWave || 0.5;
       const resS = Math.max(IMG_W, IMG_H) / 1920.0;
-      edCtx.strokeStyle = "rgba(62, 242, 140, 0.34)";
+      // Solve active bone chains for live Forward LBS wireframe visualization!
+      const wfBones = packBoneChainUniforms("char", 16, tAnim, 0, 0, false, runtime.gustAmount || 0, breathW);
+      edCtx.strokeStyle = state.puppetMeshLBS ? "rgba(62, 242, 140, 0.36)" : "rgba(105, 210, 255, 0.30)";
       edCtx.lineWidth = 0.85;
       const pts = [];
       for (let j = 0; j <= rows; j++) {
@@ -3205,6 +3786,37 @@
           const swW = swT * swT * (3 - 2 * swT);
           ix -= Math.sin(tAnim * 0.56) * 2.25 * resS * state.bodySway * swW;
           iy -= (Math.cos(tAnim * 0.56 + 0.8) * 1.45 * state.bodySway * swW - breathW * 2.2 * state.breath * swW) * resS;
+          if (state.puppetMeshLBS && wfBones.count > 0) {
+            let dSx = 0, dSy = 0, wS = 0, mEnv = 0;
+            for (let b = 0; b < wfBones.count; b++) {
+              const rAx = wfBones.segA[b * 4], rAy = wfBones.segA[b * 4 + 1];
+              const rBx = wfBones.segA[b * 4 + 2], rBy = wfBones.segA[b * 4 + 3];
+              const dAx = wfBones.segB[b * 4], dAy = wfBones.segB[b * 4 + 1];
+              const cf = wfBones.segB[b * 4 + 2], sf = -wfBones.segB[b * 4 + 3];
+              const rad0 = Math.max(16, wfBones.meta[b * 4]), rad1 = Math.max(12, wfBones.meta[b * 4 + 1]);
+              const t0 = wfBones.meta[b * 4 + 2], t1 = wfBones.meta[b * 4 + 3];
+              const rVx = rBx - rAx, rVy = rBy - rAy;
+              const u = Math.max(0, Math.min(1, ((ix - rAx) * rVx + (iy - rAy) * rVy) / Math.max(1, rVx * rVx + rVy * rVy)));
+              const segRad = rad0 + (rad1 - rad0) * u;
+              const d = Math.hypot(ix - (rAx + rVx * u), iy - (rAy + rVy * u)) / segRad;
+              if (d >= 1.65) continue;
+              const cT = Math.max(0, Math.min(1, (t0 + (t1 - t0) * u) / 0.24));
+              const rw = Math.pow(cT * cT * (3 - 2 * cT), 1.3);
+              const tE = Math.max(0, Math.min(1, 1 - d / 1.65));
+              const env = tE * tE * tE * (tE * (tE * 6 - 15) + 10);
+              const jw = (1 / (d * d * d * 7.5 + 0.04)) * env;
+              const relX = ix - rAx, relY = iy - rAy;
+              const defPX = dAx + (relX * cf - relY * sf), defPY = dAy + (relX * sf + relY * cf);
+              dSx += (defPX - ix) * (jw * rw);
+              dSy += (defPY - iy) * (jw * rw);
+              wS += jw;
+              mEnv = Math.max(mEnv, env * rw);
+            }
+            if (wS > 0.0005 && mEnv > 0.0005) {
+              ix += (dSx / wS) * mEnv;
+              iy += (dSy / wS) * mEnv;
+            }
+          }
           rowArr.push(imageToScreen(ix, iy));
         }
         pts.push(rowArr);
@@ -4749,8 +5361,8 @@
       return;
     }
     if (!Array.isArray(rig.boneChains)) rig.boneChains = [];
-    if (rig.boneChains.length >= 6) {
-      showToast("Maximum 6 chaînes d'os atteint");
+    if (rig.boneChains.length >= 12) {
+      showToast("Maximum 12 chaînes d'os atteint");
       setBonesAddMode(false);
       return;
     }
@@ -4770,6 +5382,8 @@
       amp: stMeta.amp,
       speed: stMeta.speed,
       stiffness: stMeta.stiffness,
+      breathTrack: style === "limb" ? 1.0 : 0.42,
+      microTrack: style === "limb" ? 0.22 : 0.35,
       phase: Math.round((rig.boneChains.length * 1.15) * 100) / 100,
       enabled: true,
     };
@@ -4785,6 +5399,7 @@
     const box = document.getElementById("boneChainsList");
     if (!box) return;
     syncBoneTargetDropdown();
+    renderDetachedLayersList();
     const chains = Array.isArray(rig.boneChains) ? rig.boneChains : [];
     if (!chains.length) {
       box.innerHTML = `<div class="detached-empty">Utilise « 🦴 Squelette » → « ✨ Auto » ou « + Chaîne » pour créer des chaînes multi-os articulées (cheveux, robe, bras, ruban).</div>`;
@@ -4850,6 +5465,16 @@
           <input type="range" min="0.35" max="1.35" step="0.05" value="${c.taper ?? 0.78}" data-act="taper" />
           <span class="bc-v">${(c.taper ?? 0.78).toFixed(2)}</span>
         </div>
+        <div class="detached-row" title="Piste 2 : Couplage respiratoire de cette chaîne d'os">
+          <span>Resp.</span>
+          <input type="range" min="0" max="1.8" step="0.05" value="${c.breathTrack ?? (style === "limb" ? 1.0 : 0.42)}" data-act="breathTrack" />
+          <span class="bc-v">${Number(c.breathTrack ?? (style === "limb" ? 1.0 : 0.42)).toFixed(2)}</span>
+        </div>
+        <div class="detached-row" title="Piste 3 : Harmoniques secondaires multi-pistes (courbes en S organiques non robotiques)">
+          <span>Multi-piste</span>
+          <input type="range" min="0" max="1.8" step="0.05" value="${c.microTrack ?? (style === "limb" ? 0.22 : 0.35)}" data-act="microTrack" />
+          <span class="bc-v">${Number(c.microTrack ?? (style === "limb" ? 0.22 : 0.35)).toFixed(2)}</span>
+        </div>
       `;
       card.addEventListener("click", (ev) => {
         if (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT" || ev.target.tagName === "BUTTON") return;
@@ -4859,6 +5484,7 @@
       });
       card.querySelector(".zone-name-input").addEventListener("change", (ev) => {
         c.name = ev.target.value.trim() || `Chaîne ${idx + 1}`;
+        renderDetachedLayersList();
         saveRigToServer(null, false);
       });
       card.querySelector('[data-act="flip"]').addEventListener("click", () => {
@@ -4868,7 +5494,7 @@
         }
       });
       card.querySelector('[data-act="dup"]').addEventListener("click", () => {
-        if (rig.boneChains.length >= 6) { showToast("Maximum 6 chaînes atteint"); return; }
+        if (rig.boneChains.length >= 12) { showToast("Maximum 12 chaînes atteint"); return; }
         const off = Math.round(Math.min(IMG_W, IMG_H) * 0.035);
         const clone = {
           ...c,
@@ -4919,6 +5545,8 @@
       bindSlider("stiffness", "stiffness");
       bindSlider("radius", "radius", true);
       bindSlider("taper", "taper");
+      bindSlider("breathTrack", "breathTrack");
+      bindSlider("microTrack", "microTrack");
       box.appendChild(card);
     });
   }
@@ -5624,6 +6252,7 @@
     const host = document.getElementById("detachedLayersList");
     if (!host) return;
     const layers = Array.isArray(rig.extraLayers) ? rig.extraLayers : [];
+    const chains = Array.isArray(rig.boneChains) ? rig.boneChains : [];
     if (!layers.length) {
       host.innerHTML = `<div class="detached-empty">Aucun calque détaché — utilise « ✂️ Calques » pour isoler une arme, un bras, un ruban ou une cape.</div>`;
       return;
@@ -5637,6 +6266,32 @@
       const badgeCls = place === "front" ? "" : "back";
       const fpVal = lyr.followParent !== undefined ? Number(lyr.followParent) : (place === "bg_mid" ? 0.0 : 0.72);
       const zdVal = Number(lyr.zDepth ?? 0.0);
+      const curParent = lyr.parentId || (place === "bg_mid" ? "none" : "auto");
+      const parentOpts = [
+        `<option value="auto" ${curParent === "auto" ? "selected" : ""}>Auto (Corps/Tête)</option>`,
+        `<option value="none" ${curParent === "none" ? "selected" : ""}>Indépendant</option>`,
+        `<option value="char_body" ${curParent === "char_body" ? "selected" : ""}>🧍 Corps / Torse</option>`,
+        `<option value="char_head" ${curParent === "char_head" ? "selected" : ""}>👤 Tête 3D & Roulis</option>`,
+        `<option value="char_chest" ${curParent === "char_chest" ? "selected" : ""}>🫁 Poitrine 2.5D</option>`,
+        ...layers
+          .filter((other) => other.id !== lyr.id && !wouldCreateLayerCycle(lyr.id, `layer:${other.id}`))
+          .map((other) => {
+            const val = `layer:${other.id}`;
+            return `<option value="${val}" ${curParent === val ? "selected" : ""}>✂️ Calque : ${(other.name || other.id).slice(0, 16)}</option>`;
+          }),
+        ...chains
+          .filter((ch) => ch && Array.isArray(ch.joints) && ch.joints.length >= 2 && !wouldCreateLayerCycle(lyr.id, `bone:${ch.id}`))
+          .flatMap((ch) => {
+            const tipVal = `bone:${ch.id}`;
+            const midVal = `bone:${ch.id}:mid`;
+            const cname = (ch.name || ch.id).slice(0, 14);
+            const arr = [`<option value="${tipVal}" ${curParent === tipVal ? "selected" : ""}>🦴 Os : ${cname} (Pointe)</option>`];
+            if (ch.joints.length >= 3) {
+              arr.push(`<option value="${midVal}" ${curParent === midVal ? "selected" : ""}>🦴 Os : ${cname} (Milieu)</option>`);
+            }
+            return arr;
+          }),
+      ].join("");
       card.innerHTML = `
         <div class="detached-card-head">
           <span class="detached-name" title="${lyr.name}">${lyr.name}</span>
@@ -5674,7 +6329,11 @@
           <input type="range" class="dl-spd" min="0.2" max="2.5" step="0.05" value="${lyr.speed ?? 1.0}" />
           <span class="dl-spd-v">${(lyr.speed ?? 1.0).toFixed(2)}</span>
         </div>
-        <div class="detached-row" title="Suit la respiration & le balancement du personnage (os enfant hiérarchique)">
+        <div class="detached-row" title="Hiérarchie Parent → Enfant (Corps, Tête, Poitrine, autre Calque ou pointe d'une Chaîne d'Os !)">
+          <span>Parent</span>
+          <select class="dl-parent">${parentOpts}</select>
+        </div>
+        <div class="detached-row" title="Intensité du suivi hiérarchique du parent choisi">
           <span>Lié</span>
           <input type="range" class="dl-fp" min="0" max="1" step="0.05" value="${fpVal}" />
           <span class="dl-fp-v">${Math.round(fpVal * 100)}%</span>
@@ -5708,6 +6367,20 @@
       card.querySelector(".dl-place").addEventListener("change", (e) => {
         lyr.placement = e.target.value;
         patchDetachedLayer(lyr.id, { placement: lyr.placement });
+        renderDetachedLayersList();
+      });
+      card.querySelector(".dl-parent")?.addEventListener("change", (e) => {
+        const nextParent = e.target.value;
+        if (wouldCreateLayerCycle(lyr.id, nextParent)) {
+          showToast("Cycle hiérarchique évité !");
+          renderDetachedLayersList();
+          return;
+        }
+        lyr.parentId = nextParent;
+        if (nextParent !== "none" && (lyr.followParent ?? 0) < 0.05) {
+          lyr.followParent = 0.85;
+        }
+        patchDetachedLayer(lyr.id, { parentId: lyr.parentId, followParent: lyr.followParent });
         renderDetachedLayersList();
       });
       const ampInp = card.querySelector(".dl-amp");
@@ -5923,10 +6596,10 @@
     handGesture: 0.0, bodySway: 0.0, charHair: 0.0,
     hairFlowAmp: 0.0, hairFlowSpeed: 0.9, hairTurbulence: 0.0, hairSheen: 0.0,
     capeWind: 0.0, physics3: 0.0, neckShadow: 0.0, rimLight: 0.0,
-    emissive: 0.0, gold: 0.0, sparkle: 0.0,
+    emissive: 0.0, gold: 0.0, sparkle: 0.0, shine: 0.0, shineSpeed: 0.85,
     lightPreset: "none", relightAmp: 0.0, specAmp: 0.0,
     bgParallax: 0.0, layerSep: 0.0, contactShadow: 0.0,
-    bgWind: 0.0, bgFlowAmp: 0.0, bgFlowSpeed: 0.8, bgFlowRipples: 0.0, bgBlur: 0.0,
+    bgWind: 0.0, bgFlowAmp: 0.0, bgFlowSpeed: 0.8, bgFlowRipples: 0.0, bgBlur: 0.0, bgBokeh: 0.0,
     sunbeams: 0.0, mist: 0.0, dust: 0.0, butterflies: 0.0, embers: 0.0, bubbles: 0.0,
     bgExposure: 1.0,
     autoBlink: false, aliveGaze: false, mouseTrack: false, idleDrift: false, audioDemo: false,
@@ -6054,6 +6727,8 @@
     ["slEmissive", "valEmissive", "emissive"],
     ["slGold", "valGold", "gold"],
     ["slSparkle", "valSparkle", "sparkle"],
+    ["slShine", "valShine", "shine"],
+    ["slShineSpeed", "valShineSpeed", "shineSpeed"],
     ["slBgParallax", "valBgParallax", "bgParallax"],
     ["slLayerSep", "valLayerSep", "layerSep"],
     ["slContactShadow", "valContactShadow", "contactShadow"],
@@ -6063,6 +6738,7 @@
     ["slBgFlowSpeed", "valBgFlowSpeed", "bgFlowSpeed"],
     ["slBgFlowRipples", "valBgFlowRipples", "bgFlowRipples"],
     ["slBgBlur", "valBgBlur", "bgBlur"],
+    ["slBgBokeh", "valBgBokeh", "bgBokeh"],
     ["slSunbeams", "valSunbeams", "sunbeams"],
     ["slSunOriginX", "valSunOriginX", "sunOriginX"],
     ["slMist", "valMist", "mist"],
@@ -6085,6 +6761,7 @@
   sliderBindings.forEach(([slId, valId, key]) => {
     const sl = document.getElementById(slId);
     const out = document.getElementById(valId);
+    if (!sl || !out) return;
     sl.addEventListener("input", () => {
       state[key] = parseFloat(sl.value);
       out.textContent = state[key].toFixed(2);
@@ -6097,9 +6774,11 @@
     ["chkMouseTrack", "mouseTrack"],
     ["chkIdleDrift", "idleDrift"],
     ["chkAudioDemo", "audioDemo"],
+    ["chkPuppetMeshLBS", "puppetMeshLBS"],
   ];
   checkBindings.forEach(([id, key]) => {
-    document.getElementById(id).addEventListener("change", (e) => { state[key] = e.target.checked; });
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("change", (e) => { state[key] = e.target.checked; });
   });
 
   // =========================================================================
@@ -6112,11 +6791,14 @@
 
   function syncUIFromState() {
     sliderBindings.forEach(([slId, valId, key]) => {
-      document.getElementById(slId).value = state[key];
-      document.getElementById(valId).textContent = Number(state[key]).toFixed(2);
+      const sl = document.getElementById(slId);
+      const out = document.getElementById(valId);
+      if (sl) sl.value = state[key];
+      if (out) out.textContent = Number(state[key]).toFixed(2);
     });
     checkBindings.forEach(([id, key]) => {
-      document.getElementById(id).checked = Boolean(state[key]);
+      const el = document.getElementById(id);
+      if (el) el.checked = Boolean(state[key]);
     });
     selectBindings.forEach(([id, key]) => {
       const el = document.getElementById(id);
@@ -6692,6 +7374,7 @@
       if (p.bgparallax) state.bgParallax = Number(p.bgparallax.value);
       if (p.bgwind) state.bgWind = Number(p.bgwind.value);
       if (p.bgblur) state.bgBlur = Number(p.bgblur.value);
+      if (p.bgbokeh) state.bgBokeh = Number(p.bgbokeh.value);
       if (p.sunbeams) state.sunbeams = Number(p.sunbeams.value);
       if (p.charparallax) state.charParallax = Number(p.charparallax.value);
       if (p.breath) state.breath = Number(p.breath.value);
@@ -6702,6 +7385,7 @@
       if (p.mousetrack) state.mouseTrack = Boolean(p.mousetrack.value);
       if (p.emissive) state.emissive = Number(p.emissive.value);
       if (p.gold) state.gold = Number(p.gold.value);
+      if (p.shine) state.shine = Number(p.shine.value);
       if (p.dust) state.dust = Number(p.dust.value);
       if (p.audioreactive) state.audioReactive = Boolean(p.audioreactive.value);
       syncUIFromState();
@@ -6791,6 +7475,9 @@
       gl.uniform1f(U.uBgFlowSpeed, state.bgFlowSpeed);
       gl.uniform1f(U.uBgFlowRipples, state.bgFlowRipples);
       gl.uniform1f(U.uSparkle, state.sparkle);
+      gl.uniform1f(U.uShine, state.shine);
+      gl.uniform1f(U.uShineSpeed, state.shineSpeed);
+      gl.uniform1f(U.uBgBokeh, f.bgBokeh !== undefined ? f.bgBokeh : state.bgBokeh);
       const bgAcc = ACCENT_RGB[state.accentColor] || ACCENT_RGB.gold;
       gl.uniform3f(U.uAccentColor, bgAcc[0], bgAcc[1], bgAcc[2]);
       gl.uniform2f(U.uResolution, bgCanvas.width, bgCanvas.height);
@@ -6835,6 +7522,9 @@
       const headTiltRadJS = (f.headTilt * 0.032 + (Math.sin(tHeadJS) * 0.78 + Math.sin(tHeadJS * 2.0 + 0.9) * 0.22) * 0.0075 * f.bodySway);
       const hpX = rig.headPivot ? rig.headPivot.cx : IMG_W * 0.5;
       const hpY = rig.headPivot ? rig.headPivot.cy : IMG_H * 0.35;
+      const cpX = rig.chestPivot ? rig.chestPivot.cx : IMG_W * 0.36;
+      const cpY = rig.chestPivot ? rig.chestPivot.cy : IMG_H * 0.50;
+      const cpRad = rig.chestPivot ? (rig.chestPivot.radius || 86) : 86;
 
       const drawExtraLayers = (targetPlace) => {
         if (f.vMode === 2 || f.vMode === 3) return;
@@ -6856,6 +7546,34 @@
         gl.uniform1f(EU.uLayerSep, state.layerSep);
         gl.uniform1f(EU.uBreathPhase, f.breathWave);
         gl.uniform1f(EU.uEdgeSoftness, state.edgeSoftness);
+        gl.uniform1f(EU.uShine, state.shine);
+        gl.uniform1f(EU.uShineSpeed, state.shineSpeed);
+        const lyrAcc = ACCENT_RGB[state.accentColor] || ACCENT_RGB.gold;
+        gl.uniform3f(EU.uAccentColor, lyrAcc[0], lyrAcc[1], lyrAcc[2]);
+        const freezeDetach = (state.tool === "eyes")
+          || (state.tool === "bones" && state.bonesFreezePreview)
+          || (state.tool === "detach" && (detachState.subTool !== "select" || detachState.posPoints.length > 0));
+        const hierCtx = {
+          time: f.time,
+          loopMode,
+          loopPhase,
+          freeze: freezeDetach,
+          windGust: f.windGust || 0.0,
+          breathWave: f.breathWave,
+          resScale: resScaleJS,
+          baseSwayX,
+          baseSwayY,
+          headTiltRad: headTiltRadJS,
+          headYaw: f.headYaw !== undefined ? f.headYaw : state.headYaw,
+          headPitch: f.headPitch !== undefined ? f.headPitch : state.headPitch,
+          hpX,
+          hpY,
+          cpX,
+          cpY,
+          cpRad,
+          chestSpringX: f.chestSpringX || 0.0,
+          chestSpringY: f.chestSpringY || 0.0,
+        };
         let zRank = 0;
         for (const lyr of layers) {
           if (lyr.visible === false || (lyr.placement || "front") !== targetPlace) continue;
@@ -6870,34 +7588,32 @@
           gl.uniform2f(EU.uPivot, lyr.pivotX || IMG_W * 0.5, lyr.pivotY || IMG_H * 0.5);
           const bb = lyr.bbox || [0, 0, IMG_W, IMG_H];
           gl.uniform4f(EU.uBbox, bb[0], bb[1], bb[2], bb[3]);
-          const freezeDetach = (state.tool === "eyes")
-            || (state.tool === "bones" && state.bonesFreezePreview)
-            || (state.tool === "detach" && (detachState.subTool !== "select" || detachState.posPoints.length > 0));
           gl.uniform1f(EU.uAmp, freezeDetach ? 0.0 : (lyr.amplitude ?? 1.0));
           gl.uniform1f(EU.uSpeed, lyr.speed ?? 1.0);
           const placeDepth = targetPlace === "bg_mid" ? -1.8 : (targetPlace === "back" ? -1.0 : 1.0);
           gl.uniform1f(EU.uPlacement, placeDepth);
           const fp = lyr.followParent !== undefined ? Number(lyr.followParent) : (targetPlace === "bg_mid" ? 0.0 : 0.72);
-          const pNormY = Math.max(0, Math.min(1, (lyr.pivotY || IMG_H * 0.5) / Math.max(1, IMG_H)));
-          const swT = Math.max(0, Math.min(1, (0.95 - pNormY) / (0.95 - 0.24)));
-          const swayW = swT * swT * (3.0 - 2.0 * swT);
-          const headLock = Boolean(lyr.headLocked || /hair|cheveu|wisp|m[eè]che|boucle|earring/i.test(lyr.name || ""));
-          const breathLiftY = -f.breathWave * (headLock ? 1.95 : 2.4) * resScaleJS * state.breath;
-          gl.uniform2f(
-            EU.uParentOffset,
-            freezeDetach ? 0.0 : baseSwayX * swayW * fp,
-            freezeDetach ? 0.0 : (baseSwayY * swayW + breathLiftY) * fp
-          );
+          const parT = resolveExtraLayerParentTransform(lyr, hierCtx);
+          gl.uniform2f(EU.uParentOffset, parT.offX, parT.offY);
           gl.uniform1f(EU.uFollowParent, fp);
           gl.uniform1f(EU.uZDepth, Number(lyr.zDepth ?? 0.0));
-          gl.uniform2f(EU.uHeadPivot, hpX, hpY);
-          gl.uniform1f(EU.uHeadTiltAng, (freezeDetach || !headLock) ? 0.0 : headTiltRadJS * fp);
-          const lyrBones = packBoneChainUniforms(lyr.id, 12, f.time, loopMode, loopPhase, freezeDetach, f.windGust || 0.0, f.breathWave);
+          gl.uniform1f(EU.uEffectiveDepth, parT.effDepth);
+          gl.uniform2f(EU.uParentPivot, parT.pivX, parT.pivY);
+          gl.uniform1f(EU.uParentRotAng, parT.rotRad);
+          // Puppet Vertex Mesh LBS uniforms for detached layer (64x40 ArtMesh!)
+          gl.uniform1f(EU.uVertParallaxDepth, parT.effDepth);
+          gl.uniform2f(EU.uVertParentOffset, parT.offX, parT.offY);
+          gl.uniform2f(EU.uVertParentPivot, parT.pivX, parT.pivY);
+          gl.uniform1f(EU.uVertParentRotAng, parT.rotRad);
+          gl.uniform1f(EU.uMeshSkinning, state.puppetMeshLBS ? 1.0 : 0.0);
+          gl.uniform1f(EU.uMeshFalloff, 2.15);
+          gl.uniform1f(EU.uMeshWeldSpan, 0.18);
+          const lyrBones = packBoneChainUniforms(lyr.id, 16, f.time, loopMode, loopPhase, freezeDetach, f.windGust || 0.0, f.breathWave);
           gl.uniform1i(EU.uBoneCount, lyrBones.count);
           gl.uniform4fv(EU.uBoneSegA, lyrBones.segA);
           gl.uniform4fv(EU.uBoneSegB, lyrBones.segB);
           gl.uniform4fv(EU.uBoneMeta, lyrBones.meta);
-          gl.drawArrays(gl.TRIANGLES, 0, MESH_VERT_COUNT);
+          gl.drawArrays(gl.TRIANGLES, 0, PUPPET_MESH_VERT_COUNT);
         }
         // Restore main character texture on unit 0
         if (textures.char.color) {
@@ -7044,6 +7760,8 @@
       gl.uniform3f(U.uAccentColor, accCol[0], accCol[1], accCol[2]);
       gl.uniform1f(U.uGold, state.gold);
       gl.uniform1f(U.uSparkle, state.sparkle);
+      gl.uniform1f(U.uShine, state.shine);
+      gl.uniform1f(U.uShineSpeed, state.shineSpeed);
       gl.uniform1f(U.uAudio, f.audio);
 
       const eL = (rig.eyes && rig.eyes[0]) || { cx: 216, cy: 225, rx: 10, ry: 6, angle: 0 };
@@ -7102,15 +7820,22 @@
       gl.uniform4fv(U.uCustomZonesB, czB);
       gl.uniform4fv(U.uCustomZonesC, czC);
 
-      // Upload Articulated Multi-Segment Bone Chains for main character (up to 16 segments!)
+      // Upload Articulated Multi-Segment Bone Chains for main character (64x40 Puppet Vertex Mesh LBS, up to 16 segments!)
       const freezeBones = (state.tool === "eyes") || (state.tool === "bones" && state.bonesFreezePreview);
       const charBones = packBoneChainUniforms("char", 16, f.time, loopMode, loopPhase, freezeBones, f.windGust || 0.0, f.breathWave);
+      gl.uniform1f(U.uVertParallaxDepth, state.layerSep * 0.65);
+      gl.uniform2f(U.uVertParentOffset, 0.0, 0.0);
+      gl.uniform2f(U.uVertParentPivot, hpX, hpY);
+      gl.uniform1f(U.uVertParentRotAng, 0.0);
+      gl.uniform1f(U.uMeshSkinning, state.puppetMeshLBS ? 1.0 : 0.0);
+      gl.uniform1f(U.uMeshFalloff, 1.65);
+      gl.uniform1f(U.uMeshWeldSpan, 0.24);
       gl.uniform1i(U.uBoneCount, charBones.count);
       gl.uniform4fv(U.uBoneSegA, charBones.segA);
       gl.uniform4fv(U.uBoneSegB, charBones.segB);
       gl.uniform4fv(U.uBoneMeta, charBones.meta);
 
-      gl.drawArrays(gl.TRIANGLES, 0, MESH_VERT_COUNT);
+      gl.drawArrays(gl.TRIANGLES, 0, PUPPET_MESH_VERT_COUNT);
 
       // 3c. Detached FRONT layers (in front of character: swords, foreground arms, ribbons)
       drawExtraLayers("front");
@@ -7310,6 +8035,7 @@
       camX: runtime.smoothMouseX, camY: runtime.smoothMouseY,
       bgWind: bgWindNow,
       bgBlur: state.tool === "eyes" ? 0.0 : state.bgBlur,
+      bgBokeh: state.tool === "eyes" ? 0.0 : state.bgBokeh,
       audio: runtime.smoothAudio,
       headYaw: liveYaw,
       headPitch: livePitch,
@@ -7483,7 +8209,7 @@
           zoom: 1.045, centerX: 0.5, centerY: 0.5,
           vMode: 0, brushId: 0,
           camX, camY,
-          bgWind: state.bgWind, bgBlur: state.bgBlur, audio: audioVal,
+          bgWind: state.bgWind, bgBlur: state.bgBlur, bgBokeh: state.bgBokeh, audio: audioVal,
           headYaw: loopYaw, headPitch: loopPitch,
           headTilt: state.headTilt,
           smile: state.smile, mouthOpen: loopMouth, eyebrow: state.eyebrow,

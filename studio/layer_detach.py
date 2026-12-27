@@ -588,6 +588,7 @@ def commit_detach_layer(
     speed: float = 1.0,
     follow_parent: float | None = None,
     z_depth: float = 0.0,
+    parent_id: str = "auto",
 ) -> tuple[dict, dict]:
     """Detach the clicked character OR background element into projects/current/layers/<id>.png."""
     _ensure_orig_backup(project_dir)
@@ -637,6 +638,9 @@ def commit_detach_layer(
     safe_mode = mode if mode in VALID_LAYER_MODES else "swing"
     if follow_parent is None:
         follow_parent = 0.0 if (is_bg_source or safe_place == "bg_mid") else 0.72
+    eff_parent = str(parent_id or "auto").strip()
+    if eff_parent == "auto" and (is_bg_source or safe_place == "bg_mid"):
+        eff_parent = "none"
 
     entry = {
         "id": layer_id,
@@ -649,6 +653,7 @@ def commit_detach_layer(
         "amplitude": round(float(amplitude), 2),
         "speed": round(float(speed), 2),
         "followParent": round(float(follow_parent), 2),
+        "parentId": eff_parent,
         "zDepth": round(float(z_depth), 3),
         "pivotX": float(pivot[0]),
         "pivotY": float(pivot[1]),
@@ -671,7 +676,7 @@ def update_detach_layer(project_dir: str, layer_id: str, patch: dict) -> dict | 
     found = None
     for lyr in extra:
         if lyr.get("id") == layer_id:
-            for k in ("name", "mode", "placement", "visible"):
+            for k in ("name", "mode", "placement", "visible", "parentId", "headLocked"):
                 if k in patch:
                     lyr[k] = patch[k]
             for k in ("amplitude", "speed", "pivotX", "pivotY", "followParent", "zDepth"):
@@ -758,6 +763,7 @@ def import_png_layer(
     auto_align: bool = True,
     follow_parent: float | None = None,
     z_depth: float = 0.0,
+    parent_id: str = "auto",
 ) -> tuple[dict, dict]:
     """
     Import an external transparent OR chroma-keyed PNG/JPG layer (from Nano Banana 3, Gemini App, Photoshop)
@@ -801,6 +807,9 @@ def import_png_layer(
     safe_mode = mode if mode in VALID_LAYER_MODES else "swing"
     if follow_parent is None:
         follow_parent = 0.0 if safe_place == "bg_mid" else 0.72
+    eff_parent = str(parent_id or "auto").strip()
+    if eff_parent == "auto" and safe_place == "bg_mid":
+        eff_parent = "none"
 
     entry = {
         "id": layer_id,
@@ -812,6 +821,7 @@ def import_png_layer(
         "amplitude": round(float(amplitude), 2),
         "speed": round(float(speed), 2),
         "followParent": round(float(follow_parent), 2),
+        "parentId": eff_parent,
         "zDepth": round(float(z_depth), 3),
         "pivotX": float(pivot[0]),
         "pivotY": float(pivot[1]),

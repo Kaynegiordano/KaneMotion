@@ -316,6 +316,8 @@ _BLANK_RESET_SETTINGS = {
     "emissive": 0.0,
     "gold": 0.0,
     "sparkle": 0.0,
+    "shine": 0.0,
+    "shineSpeed": 0.85,
     "lightPreset": "none",
     "relightAmp": 0.0,
     "specAmp": 0.0,
@@ -328,6 +330,7 @@ _BLANK_RESET_SETTINGS = {
     "bgFlowSpeed": 0.8,
     "bgFlowRipples": 0.0,
     "bgBlur": 0.0,
+    "bgBokeh": 0.0,
     "sunbeams": 0.0,
     "mist": 0.0,
     "dust": 0.0,
@@ -624,6 +627,7 @@ def api_layers_detach():
             speed=float(payload.get("speed", 1.0)),
             follow_parent=float(payload["followParent"]) if "followParent" in payload and payload["followParent"] is not None else None,
             z_depth=float(payload.get("zDepth", 0.0)),
+            parent_id=str(payload.get("parentId", "auto") or "auto"),
         )
         job_state["version"] = int(time.time())
         return _no_cache(jsonify({"ok": True, "layer": entry, "rig": rig, "version": job_state["version"]}))
@@ -715,12 +719,13 @@ def api_layers_import_png():
         fp_raw = src.get("followParent", None)
         follow_parent = float(fp_raw) if fp_raw not in (None, "") else None
         z_depth = float(src.get("zDepth", 0.0) or 0.0)
+        parent_id = str(src.get("parentId", "auto") or "auto")
 
         entry, rig = layer_detach.import_png_layer(
             active_project_dir(), raw, name=name, mode=mode, placement=placement,
             amplitude=amp, speed=spd, subtract_from_char=subtract,
             chroma_hint=chroma_hint, auto_align=auto_align,
-            follow_parent=follow_parent, z_depth=z_depth,
+            follow_parent=follow_parent, z_depth=z_depth, parent_id=parent_id,
         )
         job_state["version"] = int(time.time())
         return _no_cache(jsonify({"ok": True, "layer": entry, "rig": rig, "version": job_state["version"]}))

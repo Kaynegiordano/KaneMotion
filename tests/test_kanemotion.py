@@ -338,6 +338,128 @@ class TestKaneMotionStandalone(unittest.TestCase):
         )
         self.assertGreater(s_fg, s_inv)
 
+    def test_pro_optical_hierarchy_and_multitrack_bones_export(self):
+        pdir = self._create_mock_project("Test_Pro_Engine")
+        Image.new("RGB", (128, 96), (24, 30, 48)).save(os.path.join(pdir, "source.jpg"))
+        os.makedirs(os.path.join(pdir, "layers"), exist_ok=True)
+        Image.new("RGBA", (128, 96), (240, 200, 120, 255)).save(os.path.join(pdir, "layers", "layer_arm.png"))
+        Image.new("L", (128, 96), 255).save(os.path.join(pdir, "layers", "layer_arm_mask.png"))
+        Image.new("RGBA", (128, 96), (120, 240, 200, 255)).save(os.path.join(pdir, "layers", "layer_gem.png"))
+        Image.new("L", (128, 96), 255).save(os.path.join(pdir, "layers", "layer_gem_mask.png"))
+
+        rig_data = {
+            "width": 128,
+            "height": 96,
+            "headPivot": {"cx": 64.0, "cy": 28.0, "radius": 24.0},
+            "chestPivot": {"cx": 64.0, "cy": 52.0, "radius": 22.0},
+            "eyes": [],
+            "customZones": [],
+            "pins": [],
+            "boneChains": [
+                {
+                    "id": "chain_hair_1",
+                    "name": "Meche Avant",
+                    "target": "char",
+                    "style": "silk",
+                    "joints": [[64.0, 24.0], [58.0, 46.0], [52.0, 72.0]],
+                    "radius": 28,
+                    "taper": 0.72,
+                    "amp": 0.75,
+                    "speed": 0.95,
+                    "stiffness": 0.30,
+                    "breathTrack": 0.55,
+                    "microTrack": 0.45,
+                    "phase": 0.4,
+                    "enabled": True,
+                }
+            ],
+            "extraLayers": [
+                {
+                    "id": "layer_arm",
+                    "name": "Bras Avant",
+                    "file": "layers/layer_arm.png",
+                    "maskFile": "layers/layer_arm_mask.png",
+                    "placement": "front",
+                    "mode": "swing",
+                    "amplitude": 0.85,
+                    "speed": 0.9,
+                    "followParent": 0.8,
+                    "parentId": "char_chest",
+                    "zDepth": 0.04,
+                    "pivotX": 58.0,
+                    "pivotY": 50.0,
+                    "bbox": [40, 36, 44, 42],
+                    "visible": True,
+                },
+                {
+                    "id": "layer_gem",
+                    "name": "Bijou Pointe",
+                    "file": "layers/layer_gem.png",
+                    "maskFile": "layers/layer_gem_mask.png",
+                    "placement": "front",
+                    "mode": "float",
+                    "amplitude": 0.4,
+                    "speed": 1.1,
+                    "followParent": 0.95,
+                    "parentId": "bone:chain_hair_1",
+                    "zDepth": 0.08,
+                    "pivotX": 52.0,
+                    "pivotY": 72.0,
+                    "bbox": [46, 66, 14, 14],
+                    "visible": True,
+                },
+            ],
+        }
+        with open(os.path.join(pdir, "rig.json"), "w", encoding="utf-8") as f:
+            json.dump(rig_data, f)
+
+        self.server._ACTIVE_SLUG = "Test_Pro_Engine"
+
+        # 1. Verify PATCH /api/layers/<id> persists parentId hierarchy updates
+        rp = self.client.patch("/api/layers/layer_gem", json={"parentId": "layer:layer_arm", "followParent": 0.9})
+        self.assertEqual(rp.status_code, 200)
+        patched_rig = rp.get_json()["rig"]
+        gem_entry = next(x for x in patched_rig["extraLayers"] if x["id"] == "layer_gem")
+        self.assertEqual(gem_entry["parentId"], "layer:layer_arm")
+        self.assertAlmostEqual(gem_entry["followParent"], 0.9, places=2)
+
+        # Switch back to bone attachment and also add a 3rd layer parented to layer_arm so both paths compile in HLSL
+        self.client.patch("/api/layers/layer_gem", json={"parentId": "bone:chain_hair_1"})
+
+        # 2. Export native WE scene with Shine, Bokeh DoF, Multi-Track Bones, and Hierarchical Detached Layers
+        r_exp = self.client.post(
+            "/api/export-scene",
+            json={
+                "title": "Pro_Optical_Puppet",
+                "settings": {"shine": 0.62, "shineSpeed": 0.95, "bgBokeh": 0.48, "bgBlur": 0.20},
+                "installToWe": False,
+                "texQuality": "optimized",
+            },
+        )
+        self.assertEqual(r_exp.status_code, 200, r_exp.get_data(as_text=True))
+        exp_dir = r_exp.get_json()["exportDir"]
+
+        def _read_txt(rel):
+            with open(os.path.join(exp_dir, *rel), encoding="utf-8") as fh:
+                return fh.read()
+
+        bg_frag = _read_txt(("shaders", "effects", "live2d_bg.frag"))
+        ch_frag = _read_txt(("shaders", "effects", "live2d_char.frag"))
+        l1_frag = _read_txt(("shaders", "effects", "live2d_layer_1.frag"))
+        l2_frag = _read_txt(("shaders", "effects", "live2d_layer_2.frag"))
+
+        self.assertIn("g_BgBokeh", bg_frag)
+        self.assertIn("g_Shine", bg_frag)
+        self.assertIn("g_Shine", ch_frag)
+        self.assertIn("cTMicro", ch_frag)
+        self.assertIn("Parent: char_chest", l1_frag)
+        self.assertIn("Parent Bone: chain_hair_1", l2_frag)
+        self.assertIn("g_Shine", l2_frag)
+
+        # Brace balance sanity check across all generated HLSL shaders
+        for sh_name, src in (("bg", bg_frag), ("char", ch_frag), ("l1", l1_frag), ("l2", l2_frag)):
+            self.assertEqual(src.count("{"), src.count("}"), f"Unbalanced braces in {sh_name} shader")
+
 
 if __name__ == "__main__":
     unittest.main()

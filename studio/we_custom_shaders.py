@@ -56,7 +56,7 @@ def _build_bone_chains_hlsl(chains: list, amp_uniform: str, px_var: str = "bcPx"
         "\t\tfloat bcW = 0.0;",
         "\t\tfloat bcMaxEnv = 0.0;",
     ]
-    for ci, c in enumerate(active[:4]):
+    for ci, c in enumerate(active[:8]):
         pts = c["joints"][:5]
         n_seg = len(pts) - 1
         style = str(c.get("style", "silk"))
@@ -66,10 +66,15 @@ def _build_bone_chains_hlsl(chains: list, amp_uniform: str, px_var: str = "bcPx"
         phase = float(c.get("phase", 0.0))
         base_rad = max(18.0, float(c.get("radius", 110.0)))
         taper = max(0.35, min(1.35, float(c.get("taper", 0.78))))
+        b_trk = float(c.get("breathTrack", 1.0 if style == "limb" else 0.42))
+        m_trk = float(c.get("microTrack", 0.22 if style == "limb" else 0.35))
         spd_freq = 0.92 if style == "limb" else (1.05 if style == "silk" else (1.24 if style == "cloth" else 1.42))
-        lines.append(f"\t\t{{ // Chain #{ci + 1} ({style})")
+        base_omega = spd_freq * spd
+        lines.append(f"\t\t{{ // Chain #{ci + 1} ({style}, multi-track)")
         lines.append(f"\t\t\tfloat cAmp = {amp:.4f} * {amp_uniform};")
-        lines.append(f"\t\t\tfloat cT = g_Time * {spd_freq * spd:.4f} + {phase:.4f};")
+        lines.append(f"\t\t\tfloat cT = g_Time * {base_omega:.4f} + {phase:.4f};")
+        lines.append(f"\t\t\tfloat cTSlow = g_Time * {base_omega * 0.53:.4f} + {phase * 0.7:.4f};")
+        lines.append(f"\t\t\tfloat cTMicro = g_Time * {base_omega * 1.618:.4f} - {phase * 0.5:.4f};")
         lines.append(f"\t\t\tvec2 defA = vec2({float(pts[0][0]):.2f}, {float(pts[0][1]):.2f});")
         lines.append("\t\t\tfloat cumAng = 0.0;")
         for k in range(n_seg):
@@ -85,23 +90,48 @@ def _build_bone_chains_hlsl(chains: list, amp_uniform: str, px_var: str = "bcPx"
                 lag = k * (0.95 - stiff * 0.52)
                 kw = 0.048 + k * 0.022 * (1.0 - stiff * 0.4)
                 kd = 0.28 * (1.0 - stiff * 0.5) * 0.018
+                kb = 0.016 * b_trk * (0.55 + 0.45 * t1)
+                km1 = 0.014 * m_trk
+                km2 = 0.010 * (1.0 - stiff * 0.45) * m_trk
                 lines.append(f"\t\t\t\tfloat swS = pow(max(0.0001, 0.5 + 0.5 * sin(cT - {lag:.4f})), 1.65) - 0.38;")
-                lines.append(f"\t\t\t\tfloat sAng = (swS * {kw:.5f} + sin(cT * 2.0 - {lag * 1.35:.4f} + 0.7) * {kd:.5f}) * cAmp;")
+                lines.append(
+                    f"\t\t\t\tfloat sAng = (swS * {kw:.5f} + sin(cT * 2.0 - {lag * 1.35:.4f} + 0.7) * {kd:.5f}"
+                    f" + (breathPhase - 0.5) * {kb:.5f}"
+                    f" + sin(cTSlow - {lag * 0.65:.4f} + 1.1) * {km1:.5f} + cos(cTMicro - {k * 1.15:.4f}) * {km2:.5f}) * cAmp;"
+                )
             elif style == "cloth":
                 lag = k * (1.28 - stiff * 0.65)
                 k1 = 0.042 + k * 0.026 * (1.0 - stiff * 0.45)
                 k2 = 0.018 * (1.0 - stiff * 0.55)
-                lines.append(f"\t\t\t\tfloat sAng = (sin(cT - {lag:.4f}) * {k1:.5f} + cos(cT * 2.0 - {lag * 1.5:.4f} + 0.6) * {k2:.5f}) * cAmp;")
+                kb = 0.018 * b_trk * (0.5 + 0.5 * t1)
+                km1 = 0.015 * m_trk
+                km2 = 0.011 * (1.0 - stiff * 0.5) * m_trk
+                lines.append(
+                    f"\t\t\t\tfloat sAng = (sin(cT - {lag:.4f}) * {k1:.5f} + cos(cT * 2.0 - {lag * 1.5:.4f} + 0.6) * {k2:.5f}"
+                    f" + (breathPhase - 0.5) * {kb:.5f}"
+                    f" + sin(cTSlow - {lag * 0.8:.4f} + 0.5) * {km1:.5f} + sin(cTMicro - {k * 1.3:.4f}) * {km2:.5f}) * cAmp;"
+                )
             elif style == "limb":
                 lag = k * (0.55 - stiff * 0.30)
                 k1 = 0.026 + k * 0.012 * (1.0 - stiff * 0.55)
-                kb = 0.026 * (1.0 if k == 0 else 0.45)
-                lines.append(f"\t\t\t\tfloat sAng = (sin(cT - {lag:.4f}) * {k1:.5f} + (breathPhase - 0.5) * {kb:.5f}) * cAmp;")
+                kb = 0.026 * b_trk * (1.0 if k == 0 else 0.45)
+                km1 = 0.011 * (1.0 - stiff * 0.45) * m_trk
+                lines.append(
+                    f"\t\t\t\tfloat sAng = (sin(cT - {lag:.4f}) * {k1:.5f} + (breathPhase - 0.5) * {kb:.5f}"
+                    f" + sin(cTSlow - {lag * 0.5:.4f} + 1.3) * {km1:.5f}) * cAmp;"
+                )
             else:
                 lag = k * (1.35 - stiff * 0.72)
                 k1 = 0.052 + k * 0.030 * (1.0 - stiff * 0.42)
                 k2 = 0.022 * (1.0 - stiff * 0.58)
-                lines.append(f"\t\t\t\tfloat sAng = (sin(cT - {lag:.4f}) * {k1:.5f} + sin(cT * 2.0 - {lag * 1.45:.4f} + 0.9) * {k2:.5f}) * cAmp;")
+                kb = 0.015 * b_trk
+                km1 = 0.016 * m_trk
+                km2 = 0.013 * (1.0 - stiff * 0.45) * m_trk
+                lines.append(
+                    f"\t\t\t\tfloat sAng = (sin(cT - {lag:.4f}) * {k1:.5f} + sin(cT * 2.0 - {lag * 1.45:.4f} + 0.9) * {k2:.5f}"
+                    f" + (breathPhase - 0.5) * {kb:.5f}"
+                    f" + cos(cTSlow - {lag * 0.75:.4f}) * {km1:.5f} + sin(cTMicro - {k * 1.35:.4f} + 0.4) * {km2:.5f}) * cAmp;"
+                )
             lines.append("\t\t\t\tcumAng += sAng;")
             lines.append("\t\t\t\tfloat cf = cos(cumAng); float sf = sin(cumAng);")
             lines.append(f"\t\t\t\tvec2 restA = vec2({float(p0[0]):.2f}, {float(p0[1]):.2f});")
@@ -157,7 +187,10 @@ uniform float g_BgFlowAmp;     // {{"material":"bgflowamp","label":"Flux Continu
 uniform float g_BgFlowSpeed;   // {{"material":"bgflowspeed","label":"Vitesse Flux Continu","default":{bg_vals.get('bgflowspeed', 0.80)},"range":[0.2, 2.5]}}
 uniform float g_BgFlowRipples; // {{"material":"bgflowripples","label":"Ondulations & Caustiques Eau","default":{bg_vals.get('bgflowripples', 0.70)},"range":[0.0, 2.0]}}
 uniform float g_Sparkle;       // {{"material":"sparkle","label":"Scintillements Diamant Eau/Decor","default":{bg_vals.get('sparkle', 0.55)},"range":[0.0, 2.0]}}
+uniform float g_Shine;         // {{"material":"shine","label":"Balayage Shine Cinema","default":{bg_vals.get('shine', 0.38)},"range":[0.0, 2.0]}}
+uniform float g_ShineSpeed;    // {{"material":"shinespeed","label":"Vitesse Balayage Shine","default":{bg_vals.get('shinespeed', 0.85)},"range":[0.2, 2.5]}}
 uniform float g_BgBlur;        // {{"material":"bgblur","label":"Flou Profondeur (Lointain)","default":{bg_vals['bgblur']},"range":[0.0, 1.5]}}
+uniform float g_BgBokeh;       // {{"material":"bgbokeh","label":"Bokeh Optique Cinema (DoF)","default":{bg_vals.get('bgbokeh', 0.28)},"range":[0.0, 2.0]}}
 uniform float g_Sunbeams;      // {{"material":"sunbeams","label":"Faisceau Lumineux","default":{bg_vals['sunbeams']},"range":[0.0, 2.5]}}
 uniform float g_SunOriginX;    // {{"material":"sunoriginx","label":"Origine Lumiere X","default":{bg_vals['sunoriginx']},"range":[0.0, 1.0]}}
 uniform vec3 g_SunTint;        // {{"material":"suntint","label":"Teinte Faisceau","default":"{sun_tint}","type":"color"}}
@@ -373,21 +406,43 @@ void main() {{
 		}}
 	}}
 
-	// 3. Far-Only Depth-of-Field Blur
-	float farWeight = 1.0 - smoothstep(0.16, 0.48, d0);
-	if (g_BgBlur > 0.02 && farWeight > 0.02) {{
-		float blurPx = g_BgBlur * 3.4 * farWeight;
-		vec2 stepUv = vec2(blurPx, blurPx) / IMG_SIZE;
-		vec3 acc = color * 0.24;
-		acc += texSample2D(g_Texture0, clamp(cuv + vec2( stepUv.x,  0.0), vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.11;
-		acc += texSample2D(g_Texture0, clamp(cuv + vec2(-stepUv.x,  0.0), vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.11;
-		acc += texSample2D(g_Texture0, clamp(cuv + vec2( 0.0,  stepUv.y), vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.11;
-		acc += texSample2D(g_Texture0, clamp(cuv + vec2( 0.0, -stepUv.y), vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.11;
-		acc += texSample2D(g_Texture0, clamp(cuv + vec2( stepUv.x,  stepUv.y) * 0.75, vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.08;
-		acc += texSample2D(g_Texture0, clamp(cuv + vec2(-stepUv.x,  stepUv.y) * 0.75, vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.08;
-		acc += texSample2D(g_Texture0, clamp(cuv + vec2( stepUv.x, -stepUv.y) * 0.75, vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.08;
-		acc += texSample2D(g_Texture0, clamp(cuv + vec2(-stepUv.x, -stepUv.y) * 0.75, vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.08;
-		color = acc;
+	// 3. Far-Only Optical Bokeh Depth-of-Field (16-Tap Golden-Angle Vogel Disc Aperture + Highlight Bloom!)
+	float farWeight = 1.0 - smoothstep(0.16, 0.50, d0);
+	float resScBg = max(IMG_SIZE.x, IMG_SIZE.y) / 1920.0;
+	if ((g_BgBokeh > 0.015 || g_BgBlur > 0.02) && farWeight > 0.02) {{
+		if (g_BgBokeh > 0.015) {{
+			float bokehPx = (g_BgBlur * 2.4 + g_BgBokeh * 8.2) * resScBg * farWeight;
+			vec3 bAcc = color * 1.15;
+			float bW = 1.15;
+			for (int k = 0; k < 16; k++) {{
+				float fk = float(k);
+				float rad = sqrt((fk + 0.5) / 16.0) * bokehPx;
+				float ang = fk * 2.39996323;
+				vec2 sUv = clamp(cuv + vec2(cos(ang), sin(ang)) * rad / IMG_SIZE, vec2(0.001, 0.001), vec2(0.999, 0.999));
+				float sDepth = texSample2D(g_Texture1, toTexUv(sUv, g_Texture1Resolution)).r;
+				float sampleFar = 1.0 - smoothstep(0.22, 0.56, sDepth);
+				vec3 sCol = texSample2D(g_Texture0, sUv).rgb;
+				float sLuma = dot(sCol, vec3(0.299, 0.587, 0.114));
+				float hiBoost = 1.0 + pow(max(0.0001, max(0.0, sLuma - 0.52)), 2.15) * (4.2 + g_BgBokeh * 5.2) * clamp(g_BgBokeh, 0.0, 1.6);
+				float w = mix(0.22, 1.0, sampleFar) * hiBoost;
+				bAcc += sCol * w;
+				bW += w;
+			}}
+			color = bAcc / max(0.001, bW);
+		}} else {{
+			float blurPx = g_BgBlur * 3.4 * resScBg * farWeight;
+			vec2 stepUv = vec2(blurPx, blurPx) / IMG_SIZE;
+			vec3 acc = color * 0.24;
+			acc += texSample2D(g_Texture0, clamp(cuv + vec2( stepUv.x,  0.0), vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.11;
+			acc += texSample2D(g_Texture0, clamp(cuv + vec2(-stepUv.x,  0.0), vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.11;
+			acc += texSample2D(g_Texture0, clamp(cuv + vec2( 0.0,  stepUv.y), vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.11;
+			acc += texSample2D(g_Texture0, clamp(cuv + vec2( 0.0, -stepUv.y), vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.11;
+			acc += texSample2D(g_Texture0, clamp(cuv + vec2( stepUv.x,  stepUv.y) * 0.75, vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.08;
+			acc += texSample2D(g_Texture0, clamp(cuv + vec2(-stepUv.x,  stepUv.y) * 0.75, vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.08;
+			acc += texSample2D(g_Texture0, clamp(cuv + vec2( stepUv.x, -stepUv.y) * 0.75, vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.08;
+			acc += texSample2D(g_Texture0, clamp(cuv + vec2(-stepUv.x, -stepUv.y) * 0.75, vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb * 0.08;
+			color = acc;
+		}}
 	}}
 
 	color *= g_BgExposure;
@@ -424,6 +479,31 @@ void main() {{
 	// 4b. Diamond Starlight Glints on Water & Painted Decor Sparkles
 	if (g_Sparkle > 0.005) {{
 		color += evalBgDiamondSparkle(cuv);
+	}}
+
+	// 4c. Directional Specular Shine Sweep on Decor Highlights, Water & Luminous Accents
+	if (g_Shine > 0.005) {{
+		float bgLumNow = dot(color, vec3(0.299, 0.587, 0.114));
+		vec2 shStep = vec2(4.0 * resScBg, 4.0 * resScBg) / IMG_SIZE;
+		float bgNeigh = (
+			dot(texSample2D(g_Texture0, clamp(cuv + vec2( shStep.x, 0.0), vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb, vec3(0.299, 0.587, 0.114)) +
+			dot(texSample2D(g_Texture0, clamp(cuv - vec2( shStep.x, 0.0), vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb, vec3(0.299, 0.587, 0.114))
+		) * 0.5;
+		float bgSpec = saturate(
+			lightMask * 0.85 + m.b * 0.95 + isWater * flowStr * smoothstep(0.38, 0.82, bgLumNow) * 0.75
+			+ smoothstep(0.06, 0.20, bgLumNow - bgNeigh) * smoothstep(0.68, 0.94, bgLumNow) * 0.70
+		);
+		if (bgSpec > 0.015) {{
+			float shT1 = g_Time * 0.52 * g_ShineSpeed;
+			float shT2 = g_Time * 0.89 * g_ShineSpeed;
+			float coord = dot(cuv, vec2(0.80, 0.60));
+			float along = dot(cuv, vec2(-0.60, 0.80));
+			float nBrk = valueNoise(vec2(coord * 8.5 + cos(shT1) * 0.65, along * 5.5 + sin(shT1) * 0.65));
+			float rib1 = pow(max(0.0001, 0.5 + 0.5 * sin(coord * 7.2 - shT1 * 2.0 + nBrk * 1.5 + cam.x * 1.4)), 6.5);
+			float rib2 = pow(max(0.0001, 0.5 + 0.5 * sin(coord * 13.0 - shT2 * 2.0 - along * 2.2 + 1.4)), 9.0);
+			vec3 shTint = mix(vec3(1.0, 0.97, 0.91), mix(g_SunTint, g_AccentColor, 0.28), 0.42);
+			color += shTint * (rib1 * 0.65 + rib2 * 0.45) * bgSpec * g_Shine * 0.28;
+		}}
 	}}
 
 	// 5. Soft Cinematic Vignette
@@ -604,6 +684,8 @@ uniform float g_BlinkSpeed;    // {{"material":"blinkspeed","label":"Vitesse Cli
 uniform float g_EyeGlow;       // {{"material":"eyeglow","label":"Eclat Vivant Yeux","default":{char_vals['eyeglow']},"range":[0.0, 1.5]}}
 uniform float g_Gold;          // {{"material":"gold","label":"Scintillement Or/Reflets","default":{char_vals['gold']},"range":[0.0, 2.0]}}
 uniform float g_Sparkle;       // {{"material":"sparkle","label":"Scintillements Diamant","default":{char_vals.get('sparkle', 0.55)},"range":[0.0, 2.0]}}
+uniform float g_Shine;         // {{"material":"shine","label":"Balayage Shine Cinema","default":{char_vals.get('shine', 0.38)},"range":[0.0, 2.0]}}
+uniform float g_ShineSpeed;    // {{"material":"shinespeed","label":"Vitesse Balayage Shine","default":{char_vals.get('shinespeed', 0.85)},"range":[0.2, 2.5]}}
 uniform float g_Emissive;      // {{"material":"emissive","label":"Lueur Magique","default":{char_vals['emissive']},"range":[0.0, 2.0]}}
 uniform float g_EdgeSoftness;  // {{"material":"edgesoftness","label":"Adoucissement Bords","default":{char_vals['edgesoftness']},"range":[0.0, 1.0]}}
 uniform float g_ContactShadow; // {{"material":"contactshadow","label":"Ombre de Contact","default":{char_vals['contactshadow']},"range":[0.0, 1.0]}}
@@ -1075,6 +1157,37 @@ void main() {{
 			color += evalCharDiamondSparkle(cuv);
 		}}
 
+		// 10b-bis. Multi-Band Directional Specular Shine (Jewelry, Silk Hair Sheen & Satin — matte skin protected!)
+		if (g_Shine > 0.005) {{
+			float cLum = dot(color, vec3(0.299, 0.587, 0.114));
+			vec2 shSt = vec2(3.2 * resScale, 3.2 * resScale) / IMG_SIZE;
+			vec4 nE = texSample2D(g_Texture0, clamp(cuv + vec2( shSt.x, -shSt.y * 0.6), vec2(0.001, 0.001), vec2(0.999, 0.999)));
+			vec4 nW = texSample2D(g_Texture0, clamp(cuv + vec2(-shSt.x,  shSt.y * 0.6), vec2(0.001, 0.001), vec2(0.999, 0.999)));
+			float avgN = (dot(nE.rgb, vec3(0.299, 0.587, 0.114)) + dot(nW.rgb, vec3(0.299, 0.587, 0.114))) * 0.5;
+			float hiContrast = smoothstep(0.045, 0.17, cLum - avgN) * smoothstep(0.56, 0.92, cLum);
+			float faceSkinGuard = 1.0 - headWeight * (1.0 - saturate(goldMask * 1.3 + emissiveMask * 1.3 + hairSub * 0.85));
+			float shineElig = clamp(
+				goldMask * 1.10
+				+ emissiveMask * 0.85
+				+ hairSub * smoothstep(0.18, 0.68, cLum) * (0.42 + hiContrast * 0.58)
+				+ (clothSub * 0.50 + 0.50) * hiContrast * 0.92,
+				0.0, 1.15
+			) * faceSkinGuard * smoothstep(0.35, 0.90, rawAlpha);
+			if (shineElig > 0.015) {{
+				float shT1 = g_Time * 0.54 * g_ShineSpeed;
+				float shT2 = g_Time * 0.94 * g_ShineSpeed;
+				float coord = dot(cuv, vec2(0.82, 0.57));
+				float along = dot(cuv, vec2(-0.57, 0.82));
+				float nBrk = valueNoise(vec2(coord * 10.0 + cos(shT1) * 0.7, along * 6.5 + sin(shT1) * 0.7));
+				float rib1 = pow(max(0.0001, 0.5 + 0.5 * sin(coord * 8.0 - shT1 * 2.0 + nBrk * 1.55 + cam.x * 1.8)), 6.0);
+				float rib2 = pow(max(0.0001, 0.5 + 0.5 * sin(coord * 14.5 - shT2 * 2.0 - along * 2.6 + nBrk * 1.1 + 1.9)), 9.5);
+				float rayPeak = max(dot(nE.rgb, vec3(0.299, 0.587, 0.114)) * nE.a, dot(nW.rgb, vec3(0.299, 0.587, 0.114)) * nW.a);
+				float rayGlow = smoothstep(0.74, 0.96, rayPeak) * rib1 * 0.35;
+				vec3 baseShTint = mix(vec3(1.0, 0.97, 0.90), mix(color * 1.55 + vec3(0.15, 0.15, 0.15), g_AccentColor, 0.28), 0.38);
+				color += baseShTint * ((rib1 * 0.66 + rib2 * 0.52 + rayGlow) * shineElig) * g_Shine * 0.36;
+			}}
+		}}
+
 		// 10c. v5.0 Real-Time Normal-Map Cinema Relighting (Depth + Luminance Tangent Normal)
 		if (g_RelightAmp > 0.005) {{
 			vec2 nStep = vec2(2.5, 2.5) / IMG_SIZE;
@@ -1196,6 +1309,192 @@ void main() {
 """.lstrip()
 
 
+def _build_layer_parent_hlsl(
+    W: int,
+    H: int,
+    lyr: dict,
+    all_layers: list = None,
+    all_bones: list = None,
+    head_pivot: tuple = None,
+    chest_pivot: tuple = None,
+    chest_swell: float = 0.80,
+) -> str:
+    """Generate HLSL parent-child / bone-joint coupling matching Studio resolveExtraLayerParentTransform."""
+    pid = str(lyr.get("parentId") or "auto")
+    hp = head_pivot or (W * 0.5, H * 0.35, min(W, H) * 0.18)
+    cp = chest_pivot or (W * 0.36, H * 0.50, 86.0)
+    piv_x = float(lyr.get("pivotX", W * 0.5))
+    piv_y = float(lyr.get("pivotY", H * 0.5))
+
+    if pid == "none":
+        return "\t// Independent layer (parentId == none)"
+
+    if pid == "char_head":
+        p_norm = max(0.0, min(1.0, float(hp[1]) / max(1.0, float(H))))
+        swt = max(0.0, min(1.0, (0.95 - p_norm) / 0.71))
+        sw_w = swt * swt * (3.0 - 2.0 * swt)
+        return "\n".join([
+            "\t{ // Parent: char_head",
+            "\t\tfloat tSway = g_Time * 0.56;",
+            "\t\tfloat tHead = g_Time * 0.62;",
+            f"\t\tvec2 pOff = vec2((sin(tSway)*0.80 + sin(tSway*2.0 - 0.5)*0.20)*2.25*resScale*PARENT_SWAY*{sw_w:.4f},"
+            f" (cos(tSway+0.8)*0.82 + sin(tSway*2.0)*0.18)*1.45*resScale*PARENT_SWAY*{sw_w:.4f} - breathPhase*1.95*resScale*PARENT_BREATH);",
+            "\t\tpPx += pOff * g_FollowParent;",
+            "\t\tfloat hTilt = (sin(tHead)*0.78 + sin(tHead*2.0 + 0.9)*0.22) * 0.0075 * PARENT_SWAY * g_FollowParent;",
+            f"\t\tvec2 hPiv = vec2({float(hp[0]):.2f}, {float(hp[1]):.2f});",
+            "\t\tpPx = hPiv + rot2(pPx - hPiv, hTilt);",
+            "\t}",
+        ])
+
+    if pid == "char_chest":
+        p_norm = max(0.0, min(1.0, piv_y / max(1.0, float(H))))
+        swt = max(0.0, min(1.0, (0.95 - p_norm) / 0.71))
+        sw_w = swt * swt * (3.0 - 2.0 * swt)
+        tcx = piv_x - float(cp[0])
+        tcy = piv_y - float(cp[1])
+        crad = max(28.0, float(cp[2]))
+        cdist = math.hypot(tcx / (crad * 1.15), tcy / (crad * 0.92))
+        cbell = math.exp(-cdist * cdist * 2.05)
+        return "\n".join([
+            "\t{ // Parent: char_chest",
+            "\t\tfloat tSway = g_Time * 0.56;",
+            f"\t\tfloat swF = breathPhase * {float(chest_swell):.4f} * 0.038 * {cbell:.4f};",
+            f"\t\tfloat chX = -0.35*resScale*breathPhase*PARENT_BREATH - ({tcx:.2f})*swF - 0.45*resScale*breathPhase*{float(chest_swell):.4f}*{cbell:.4f};",
+            f"\t\tfloat chY = -3.2*resScale*breathPhase*PARENT_BREATH - ({tcy:.2f})*swF - 3.5*resScale*breathPhase*{float(chest_swell):.4f}*{cbell:.4f};",
+            f"\t\tvec2 pOff = vec2((sin(tSway)*0.80 + sin(tSway*2.0 - 0.5)*0.20)*2.25*resScale*PARENT_SWAY*{sw_w:.4f} + chX,"
+            f" (cos(tSway+0.8)*0.82 + sin(tSway*2.0)*0.18)*1.45*resScale*PARENT_SWAY*{sw_w:.4f} + chY);",
+            "\t\tpPx += pOff * g_FollowParent;",
+            "\t}",
+        ])
+
+    if pid.startswith("bone:") and all_bones:
+        parts = pid.split(":")
+        cid = parts[1] if len(parts) > 1 else ""
+        jtag = parts[2] if len(parts) > 2 else "tip"
+        ch = next((c for c in all_bones if c and c.get("id") == cid and len(c.get("joints") or []) >= 2), None)
+        if ch:
+            pts = ch["joints"][:5]
+            n_seg = len(pts) - 1
+            j_idx = 0 if jtag == "root" else (max(1, (n_seg) // 2) if jtag == "mid" else n_seg)
+            style = str(ch.get("style", "silk"))
+            amp = float(ch.get("amp", 0.65))
+            spd = max(0.2, float(ch.get("speed", 1.0)))
+            stiff = max(0.0, min(1.0, float(ch.get("stiffness", 0.40))))
+            phase = float(ch.get("phase", 0.0))
+            b_trk = float(ch.get("breathTrack", 1.0 if style == "limb" else 0.42))
+            m_trk = float(ch.get("microTrack", 0.22 if style == "limb" else 0.35))
+            spd_freq = 0.92 if style == "limb" else (1.05 if style == "silk" else (1.24 if style == "cloth" else 1.42))
+            om = spd_freq * spd
+            rj = pts[j_idx]
+            p_norm = max(0.0, min(1.0, float(rj[1]) / max(1.0, float(H))))
+            swt = max(0.0, min(1.0, (0.95 - p_norm) / 0.71))
+            sw_w = swt * swt * (3.0 - 2.0 * swt)
+            lines = [
+                f"\t{{ // Parent Bone: {cid} (joint {j_idx})",
+                f"\t\tfloat pbT = g_Time * {om:.4f} + {phase:.4f};",
+                f"\t\tfloat pbTS = g_Time * {om * 0.53:.4f} + {phase * 0.7:.4f};",
+                f"\t\tfloat pbTM = g_Time * {om * 1.618:.4f} - {phase * 0.5:.4f};",
+                f"\t\tvec2 pbDef = vec2({float(pts[0][0]):.2f}, {float(pts[0][1]):.2f});",
+                "\t\tfloat pbAng = 0.0;",
+            ]
+            for k in range(j_idx):
+                p0, p1 = pts[k], pts[k + 1]
+                rx, ry = float(p1[0]) - float(p0[0]), float(p1[1]) - float(p0[1])
+                t1 = (k + 1) / float(n_seg)
+                if style == "silk":
+                    lag = k * (0.95 - stiff * 0.52)
+                    kw = 0.048 + k * 0.022 * (1.0 - stiff * 0.4)
+                    kd = 0.28 * (1.0 - stiff * 0.5) * 0.018
+                    kb = 0.016 * b_trk * (0.55 + 0.45 * t1)
+                    lines.append(f"\t\tpbAng += ((pow(max(0.0001, 0.5 + 0.5*sin(pbT - {lag:.4f})), 1.65) - 0.38)*{kw:.5f} + sin(pbT*2.0 - {lag*1.35:.4f} + 0.7)*{kd:.5f} + (breathPhase - 0.5)*{kb:.5f} + sin(pbTS - {lag*0.65:.4f} + 1.1)*{0.014*m_trk:.5f} + cos(pbTM - {k*1.15:.4f})*{0.010*(1.0-stiff*0.45)*m_trk:.5f}) * {amp:.4f};")
+                elif style == "cloth":
+                    lag = k * (1.28 - stiff * 0.65)
+                    k1 = 0.042 + k * 0.026 * (1.0 - stiff * 0.45)
+                    k2 = 0.018 * (1.0 - stiff * 0.55)
+                    kb = 0.018 * b_trk * (0.5 + 0.5 * t1)
+                    lines.append(f"\t\tpbAng += (sin(pbT - {lag:.4f})*{k1:.5f} + cos(pbT*2.0 - {lag*1.5:.4f} + 0.6)*{k2:.5f} + (breathPhase - 0.5)*{kb:.5f} + sin(pbTS - {lag*0.8:.4f} + 0.5)*{0.015*m_trk:.5f}) * {amp:.4f};")
+                elif style == "limb":
+                    lag = k * (0.55 - stiff * 0.30)
+                    k1 = 0.026 + k * 0.012 * (1.0 - stiff * 0.55)
+                    kb = 0.026 * b_trk * (1.0 if k == 0 else 0.45)
+                    lines.append(f"\t\tpbAng += (sin(pbT - {lag:.4f})*{k1:.5f} + (breathPhase - 0.5)*{kb:.5f} + sin(pbTS - {lag*0.5:.4f} + 1.3)*{0.011*(1.0-stiff*0.45)*m_trk:.5f}) * {amp:.4f};")
+                else:
+                    lag = k * (1.35 - stiff * 0.72)
+                    k1 = 0.052 + k * 0.030 * (1.0 - stiff * 0.42)
+                    k2 = 0.022 * (1.0 - stiff * 0.58)
+                    lines.append(f"\t\tpbAng += (sin(pbT - {lag:.4f})*{k1:.5f} + sin(pbT*2.0 - {lag*1.45:.4f} + 0.9)*{k2:.5f} + (breathPhase - 0.5)*{0.015*b_trk:.5f} + cos(pbTS - {lag*0.75:.4f})*{0.016*m_trk:.5f}) * {amp:.4f};")
+                lines.append(f"\t\tpbDef += vec2({rx:.2f}*cos(pbAng) - ({ry:.2f})*sin(pbAng), ({rx:.2f})*sin(pbAng) + ({ry:.2f})*cos(pbAng));")
+            lines.extend([
+                "\t\tfloat tSway = g_Time * 0.56;",
+                f"\t\tvec2 hostOff = vec2((sin(tSway)*0.80 + sin(tSway*2.0 - 0.5)*0.20)*2.25*resScale*PARENT_SWAY*{sw_w:.4f},"
+                f" (cos(tSway+0.8)*0.82 + sin(tSway*2.0)*0.18)*1.45*resScale*PARENT_SWAY*{sw_w:.4f} - breathPhase*2.2*resScale*PARENT_BREATH*{sw_w:.4f});",
+                f"\t\tvec2 restJ = vec2({float(rj[0]):.2f}, {float(rj[1]):.2f});",
+                "\t\tpPx += ((restJ - pbDef) + hostOff) * g_FollowParent;",
+                "\t\tpPx = restJ + rot2(pPx - restJ, -pbAng * g_FollowParent);",
+                "\t}",
+            ])
+            return "\n".join(lines)
+
+    if pid.startswith("layer:") and all_layers:
+        pl_id = pid[6:]
+        pl = next((x for x in all_layers if x and x.get("id") == pl_id and x.get("id") != lyr.get("id")), None)
+        if pl:
+            pmode = str(pl.get("mode", "swing"))
+            pamp = float(pl.get("amplitude", 1.0))
+            pspd = float(pl.get("speed", 1.0))
+            ppiv_x = float(pl.get("pivotX", W * 0.5))
+            ppiv_y = float(pl.get("pivotY", H * 0.5))
+            p_norm = max(0.0, min(1.0, ppiv_y / max(1.0, float(H))))
+            swt = max(0.0, min(1.0, (0.95 - p_norm) / 0.71))
+            sw_w = swt * swt * (3.0 - 2.0 * swt)
+            pfp = float(pl.get("followParent", 0.72))
+            lines = [
+                f"\t{{ // Parent Layer: {pl_id}",
+                "\t\tfloat tSway = g_Time * 0.56;",
+                f"\t\tvec2 gpOff = vec2((sin(tSway)*0.80 + sin(tSway*2.0 - 0.5)*0.20)*2.25*resScale*PARENT_SWAY*{sw_w*pfp:.4f},"
+                f" (cos(tSway+0.8)*0.82 + sin(tSway*2.0)*0.18)*1.45*resScale*PARENT_SWAY*{sw_w*pfp:.4f} - breathPhase*2.2*resScale*PARENT_BREATH*{pfp:.4f});",
+                f"\t\tfloat pt1 = g_Time * {1.15 * pspd:.4f};",
+                f"\t\tvec2 pPiv = vec2({ppiv_x:.2f}, {ppiv_y:.2f});",
+            ]
+            if pmode == "float":
+                lines.append(f"\t\tfloat pAng = sin(pt1 * 0.85) * {0.032 * pamp:.5f};")
+                lines.append(f"\t\tvec2 pBob = vec2(cos(pt1 * 0.75) * 6.0, sin(pt1) * 11.0) * resScale * {pamp:.4f};")
+            else:
+                lines.append(f"\t\tfloat pAng = (sin(pt1) * 0.048 + (breathPhase - 0.5) * 0.024) * {pamp:.4f};")
+                lines.append(f"\t\tvec2 pBob = vec2(cos(pt1) * 2.4, -sin(pt1) * 3.2 - breathPhase * 2.6) * resScale * {pamp:.4f};")
+            lines.extend([
+                "\t\tpPx += (gpOff - pBob) * g_FollowParent;",
+                "\t\tpPx = pPiv + rot2(pPx - pPiv, -pAng * g_FollowParent);",
+                "\t}",
+            ])
+            return "\n".join(lines)
+
+    # Default "auto" / "char_body"
+    p_norm = max(0.0, min(1.0, piv_y / max(1.0, float(H))))
+    swt = max(0.0, min(1.0, (0.95 - p_norm) / 0.71))
+    sw_w = swt * swt * (3.0 - 2.0 * swt)
+    head_lock = (pid == "auto") and bool(
+        lyr.get("headLocked") or any(k in str(lyr.get("name", "")).lower() for k in ("hair", "cheveu", "wisp", "meche", "mèche", "boucle", "earring"))
+    )
+    blift = 1.95 if head_lock else 2.4
+    lines = [
+        "\t{ // Hierarchical parent coupling (auto / char_body)",
+        "\t\tfloat tSway = g_Time * 0.56;",
+        f"\t\tvec2 parentOff = vec2((sin(tSway)*0.80 + sin(tSway*2.0 - 0.5)*0.20)*2.25*resScale*PARENT_SWAY*{sw_w:.4f},"
+        f" (cos(tSway+0.8)*0.82 + sin(tSway*2.0)*0.18)*1.45*resScale*PARENT_SWAY*{sw_w:.4f} - breathPhase*{blift:.2f}*resScale*PARENT_BREATH);",
+        "\t\tpPx += parentOff * g_FollowParent;",
+    ]
+    if head_lock:
+        lines.extend([
+            "\t\tfloat tHead = g_Time * 0.62;",
+            "\t\tfloat hTilt = (sin(tHead)*0.78 + sin(tHead*2.0 + 0.9)*0.22) * 0.0075 * PARENT_SWAY * g_FollowParent;",
+            f"\t\tvec2 hPiv = vec2({float(hp[0]):.2f}, {float(hp[1]):.2f});",
+            "\t\tpPx = hPiv + rot2(pPx - hPiv, hTilt);",
+        ])
+    lines.append("\t}")
+    return "\n".join(lines)
+
+
 def build_live2d_layer_frag(
     W: int,
     H: int,
@@ -1205,6 +1504,14 @@ def build_live2d_layer_frag(
     layer_chains: list = None,
     body_sway: float = 0.35,
     breath_amp: float = 0.85,
+    all_layers: list = None,
+    all_bones: list = None,
+    head_pivot: tuple = None,
+    chest_pivot: tuple = None,
+    chest_swell: float = 0.80,
+    shine_val: float = 0.38,
+    shine_speed: float = 0.85,
+    accent_col: str = "0.220 1.000 0.480",
 ) -> str:
     mode_map = {"swing": 0, "ribbon": 1, "cape": 2, "float": 3, "serpent": 4, "breathe_part": 5}
     mode_id = mode_map.get(str(lyr.get("mode", "swing")), 0)
@@ -1220,6 +1527,11 @@ def build_live2d_layer_frag(
     active_chains = [c for c in (layer_chains or []) if c and c.get("enabled") is not False and len(c.get("joints") or []) >= 2]
     has_chains = len(active_chains) > 0
     bones_glsl = _build_bone_chains_hlsl(active_chains, "g_BoneChainsAmp", px_var="pPx", max_d=2.10, weld_span=0.18)
+    parent_glsl = _build_layer_parent_hlsl(
+        W, H, lyr,
+        all_layers=all_layers, all_bones=all_bones,
+        head_pivot=head_pivot, chest_pivot=chest_pivot, chest_swell=chest_swell,
+    )
     mode_scale = 0.22 if has_chains else 1.0
 
     return f"""
@@ -1236,8 +1548,11 @@ uniform float g_Speed;         // {{"material":"speed","label":"Vitesse Mouvemen
 uniform float g_LayerSep;      // {{"material":"layersep","label":"Separation 3D","default":{round(layer_sep, 3)},"range":[0.0, 1.0]}}
 uniform float g_BreathSpd;     // {{"material":"breathspeed","label":"Rythme Respiration","default":{round(breath_speed, 3)},"range":[0.3, 2.0]}}
 uniform float g_BoneChainsAmp; // {{"material":"bonechainsamp","label":"Squelette / Chaines d'Os","default":1.0,"range":[0.0, 2.5]}}
-uniform float g_FollowParent;  // {{"material":"followparent","label":"Suivi Respiration Perso","default":{follow_parent},"range":[0.0, 1.0]}}
+uniform float g_FollowParent;  // {{"material":"followparent","label":"Suivi Parent Hierarchique","default":{follow_parent},"range":[0.0, 1.0]}}
 uniform float g_ZDepth;        // {{"material":"zdepth","label":"Decalage Profondeur Z","default":{z_depth},"range":[-0.4, 0.4]}}
+uniform float g_Shine;         // {{"material":"shine","label":"Balayage Shine Cinema","default":{round(float(shine_val), 3)},"range":[0.0, 2.0]}}
+uniform float g_ShineSpeed;    // {{"material":"shinespeed","label":"Vitesse Balayage Shine","default":{round(float(shine_speed), 3)},"range":[0.2, 2.5]}}
+uniform vec3 g_AccentColor;    // {{"material":"accentcolor","label":"Teinte Shine","default":"{accent_col}","type":"color"}}
 
 #define IMG_SIZE     vec2({float(W):.1f}, {float(H):.1f})
 #define LAYER_PIVOT  vec2({px:.1f}, {py:.1f})
@@ -1266,13 +1581,7 @@ void main() {{
 	float breathPhase = 0.5 + 0.5 * (bRaw * 0.88 + sin(g_Time * 2.90 * g_BreathSpd - 0.6) * 0.12);
 	float resScale = max(IMG_SIZE.x, IMG_SIZE.y) / 1920.0;
 
-	// Hierarchical parent coupling (exact same sign as live2d_char!)
-	float tSway = g_Time * 0.56;
-	vec2 parentOff = vec2(
-		(sin(tSway) * 0.80 + sin(tSway * 2.0 - 0.5) * 0.20) * 2.25 * resScale * PARENT_SWAY,
-		(cos(tSway + 0.8) * 0.82 + sin(tSway * 2.0) * 0.18) * 1.45 * resScale * PARENT_SWAY - breathPhase * 2.1 * resScale * PARENT_BREATH
-	);
-	pPx += parentOff * g_FollowParent;
+{parent_glsl}
 
 {bones_glsl}
 
@@ -1351,6 +1660,23 @@ void main() {{
 			gl_FragColor = vec4(0.0, 0.0, 0.0, 0.0);
 		}} else {{
 			vec3 rgb = saturate(tex.rgb * (1.0 + shadeMod));
+			if (g_Shine > 0.005) {{
+				float lLum = dot(rgb, vec3(0.299, 0.587, 0.114));
+				vec2 lSt = vec2(3.0 * resScale, 3.0 * resScale) / IMG_SIZE;
+				float nL1 = dot(texSample2D(g_Texture0, clamp(cuv + vec2(lSt.x, -lSt.y * 0.5), vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb, vec3(0.299, 0.587, 0.114));
+				float nL2 = dot(texSample2D(g_Texture0, clamp(cuv - vec2(lSt.x, -lSt.y * 0.5), vec2(0.001, 0.001), vec2(0.999, 0.999))).rgb, vec3(0.299, 0.587, 0.114));
+				float lSpec = (smoothstep(0.04, 0.16, lLum - (nL1 + nL2) * 0.5) * smoothstep(0.50, 0.88, lLum) + smoothstep(0.76, 0.96, lLum) * 0.45) * smoothstep(0.4, 0.9, a);
+				if (lSpec > 0.015) {{
+					float shT1 = g_Time * 0.54 * g_ShineSpeed;
+					float shT2 = g_Time * 0.94 * g_ShineSpeed;
+					float coord = dot(cuv, vec2(0.82, 0.57));
+					float along = dot(cuv, vec2(-0.57, 0.82));
+					float rib1 = pow(max(0.0001, 0.5 + 0.5 * sin(coord * 8.0 - shT1 * 2.0 + along * 1.4 + cam.x * 1.8)), 6.0);
+					float rib2 = pow(max(0.0001, 0.5 + 0.5 * sin(coord * 14.5 - shT2 * 2.0 - along * 2.6 + 1.9)), 9.5);
+					vec3 lTint = mix(vec3(1.0, 0.97, 0.90), mix(rgb * 1.5, g_AccentColor, 0.25), 0.35);
+					rgb = saturate(rgb + lTint * (rib1 * 0.65 + rib2 * 0.50) * lSpec * g_Shine * 0.38);
+				}}
+			}}
 			gl_FragColor = vec4(rgb, a);
 		}}
 	}}
@@ -1370,6 +1696,14 @@ def write_detached_layer_we_effect(
     layer_chains: list = None,
     body_sway: float = 0.35,
     breath_amp: float = 0.85,
+    all_layers: list = None,
+    all_bones: list = None,
+    head_pivot: tuple = None,
+    chest_pivot: tuple = None,
+    chest_swell: float = 0.80,
+    shine_val: float = 0.38,
+    shine_speed: float = 0.85,
+    accent_col: str = "0.220 1.000 0.480",
 ):
     """Write a dedicated custom WE effect for a surgically detached layer (with optional Bone Chains!)."""
     eff_dir = os.path.join(dest_dir, "effects", eff_name)
@@ -1415,4 +1749,12 @@ def write_detached_layer_we_effect(
             layer_chains=layer_chains,
             body_sway=body_sway,
             breath_amp=breath_amp,
+            all_layers=all_layers,
+            all_bones=all_bones,
+            head_pivot=head_pivot,
+            chest_pivot=chest_pivot,
+            chest_swell=chest_swell,
+            shine_val=shine_val,
+            shine_speed=shine_speed,
+            accent_col=accent_col,
         ))
