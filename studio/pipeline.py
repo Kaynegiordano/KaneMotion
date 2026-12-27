@@ -1247,13 +1247,20 @@ def build_auto_masks(pil_img: Image.Image, rgb: np.ndarray, alpha: np.ndarray, b
         pil_img, "curtain. drape. foliage. leaves. clouds. water. tree.",
         box_threshold=0.28, text_threshold=0.24,
     )
-    # Also detect rigid architectural columns/pillars/doors so we never bend stone like fabric
+    # Also detect rigid architectural columns/pillars/doors/props so we never bend stone, wood, or mushrooms like fabric
     arch_dets = detect_objects(
-        pil_img, "marble column. stone pillar. wooden door. wall.",
-        box_threshold=0.26, text_threshold=0.22,
+        pil_img, "marble column. stone pillar. wooden door. wall. mushroom. tree trunk. rock. chair. table. furniture. building.",
+        box_threshold=0.25, text_threshold=0.22,
     )
     arch_excl = np.zeros((H, W), dtype=np.float32)
-    for ad in arch_dets[:4]:
+    for ad in arch_dets[:6]:
+        try:
+            am = segment_with_sam2(pil_img, ad["box"])
+            if float(am.mean()) < 0.70:
+                arch_excl = np.maximum(arch_excl, am)
+                continue
+        except Exception:
+            pass
         ax1, ay1, ax2, ay2 = [int(round(v)) for v in ad["box"]]
         ax1, ay1 = max(0, ax1), max(0, ay1)
         ax2, ay2 = min(W, ax2), min(H, ay2)
@@ -1306,22 +1313,26 @@ def build_auto_masks(pil_img: Image.Image, rgb: np.ndarray, alpha: np.ndarray, b
         if float(((m > 0.5) & (char_bin > 0.5)).sum()) <= char_area * 0.55:
             cloth_only = np.maximum(cloth_only, m)
 
-    # 1C. STRICT ARMS / HANDS / FINGERS / TORSO SKIN PROTECTION!
-    # Never let cape/cloth or hair shaders pull or deform fingers, wrists, elbows, or arms!
+    # 1C. STRICT FULL-BODY HUMAN SKELETON & RIGID LIMB PROTECTION!
+    # Never let cloth, hair, or chest breathing turn arms, sleeves, hands, knees, shins, feet, or weapons into rubber!
     rigid_excl = np.zeros((H, W), dtype=np.float32)
     arm_dets = detect_objects(
-        pil_img, "arm. hand. fingers. elbow. wrist. shoulder.",
+        pil_img, "arm. hand. fingers. elbow. wrist. shoulder. leg. knee. shin. foot. feet. sleeve. boot. weapon. sword.",
         box_threshold=0.22, text_threshold=0.20,
     )
-    for d in arm_dets[:5]:
+    for d in arm_dets[:8]:
         m = segment_with_sam2(pil_img, d["box"])
-        rigid_excl = np.maximum(rigid_excl, m)
+        # Guard: reject whole-character masks (>55% of character area) so torso ribcage can still breathe naturally
+        if float(((m > 0.5) & (char_bin > 0.5)).sum()) <= char_area * 0.55:
+            rigid_excl = np.maximum(rigid_excl, m)
 
-    # Dilate arm/hand exclusion generously (~26px safety buffer) so cape waves fade to 0 BEFORE reaching fingers!
+    # Dilate limb/prop exclusion generously (~26px safety buffer) so cloth/breath waves fade to 0 BEFORE reaching limbs!
+    rigid_core = rigid_excl.copy()
     if rigid_excl.max() > 0.1:
         k_arm = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (53, 53))
         rigid_excl = cv2.dilate((rigid_excl > 0.25).astype(np.float32), k_arm, iterations=1)
         rigid_excl = cv2.GaussianBlur(rigid_excl, (31, 31), 0)
+        rigid_core = cv2.GaussianBlur((rigid_core > 0.25).astype(np.float32), (25, 25), 0)
 
     # Always exclude face skin & arms/hands cleanly so cloth/hair sway NEVER distorts anatomy!
     face_excl = np.zeros((H, W), dtype=np.float32)
@@ -1365,9 +1376,11 @@ def build_auto_masks(pil_img: Image.Image, rgb: np.ndarray, alpha: np.ndarray, b
     breath_rx = max(55.0, min(cw, ch) * 0.28)
     breath_ry = max(48.0, min(cw, ch) * 0.22)
     char_breath = np.exp(-0.5 * (((xx - chest_x) / breath_rx) ** 2 + ((yy - chest_y) / breath_ry) ** 2))
-    # Exclude tight face box from breathing expansion
+    # Exclude tight face box AND rigid arms/hands/knees/legs from breathing expansion so limbs never swell like rubber!
     if face_box is not None:
         char_breath = char_breath * (1.0 - np.clip(face_excl * 1.4, 0.0, 1.0))
+    if rigid_core.max() > 0.05:
+        char_breath = char_breath * (1.0 - np.clip(rigid_core * 1.15, 0.0, 1.0))
     char_breath = cv2.GaussianBlur(char_breath * char_bin, (25, 25), 0)
     if char_breath.max() > 0:
         char_breath = char_breath / char_breath.max()
@@ -1398,39 +1411,60 @@ def build_auto_masks(pil_img: Image.Image, rgb: np.ndarray, alpha: np.ndarray, b
     if char_emissive.max() > 0:
         char_emissive = np.clip(char_emissive / (char_emissive.max() * 0.6), 0.0, 1.0)
 
-    # Auto-detect glowing earrings / jewelry pins for pendulum physics (NEVER inside eyes/face!)
+    # Auto-detect glowing earrings / neck pendants for pendulum physics (STRICTLY near head/ears/neck — NEVER on eyes, hands, rings, or sleeves!)
     pins = []
     em_u8 = (char_emissive > 0.35).astype(np.uint8) * 255
     num_labels, _, stats, centroids = cv2.connectedComponentsWithStats(em_u8)
+    pin_cands = []
+    if face_box is not None:
+        fx1, fy1, fx2, fy2 = [float(v) for v in face_box]
+        fw_p, fh_p = max(24.0, fx2 - fx1), max(24.0, fy2 - fy1)
+        fcx_p, fcy_p = (fx1 + fx2) * 0.5, (fy1 + fy2) * 0.5
+        jewelry_x0, jewelry_x1 = fcx_p - fw_p * 1.35, fcx_p + fw_p * 1.35
+        jewelry_y0, jewelry_y1 = fy1 - fh_p * 0.35, fy2 + fh_p * 1.05
+    else:
+        jewelry_x0, jewelry_x1 = cx1 + cw * 0.15, cx2 - cw * 0.15
+        jewelry_y0, jewelry_y1 = cy1, cy1 + ch * 0.52
+
     for i in range(1, num_labels):
-        area = stats[i, cv2.CC_STAT_AREA]
-        if 18 <= area <= 1800:
+        area = int(stats[i, cv2.CC_STAT_AREA])
+        if 24 <= area <= 1800:
             px, py = float(centroids[i][0]), float(centroids[i][1])
+            ix_p, iy_p = int(np.clip(round(px), 0, W - 1)), int(np.clip(round(py), 0, H - 1))
+            if not (jewelry_x0 <= px <= jewelry_x1 and jewelry_y0 <= py <= jewelry_y1):
+                continue
+            if rigid_core[iy_p, ix_p] > 0.25:
+                continue
             # Skip glowing eyes inside faceBox so eyeballs never swing like earrings!
             if face_box is not None:
                 fx1, fy1, fx2, fy2 = face_box
                 if (fx1 + (fx2 - fx1) * 0.12) <= px <= (fx2 - (fx2 - fx1) * 0.12) and (fy1 + (fy2 - fy1) * 0.12) <= py <= (fy2 - (fy2 - fy1) * 0.12):
                     continue
-            pins.append({
-                "id": f"pin_{len(pins) + 1}",
-                "name": f"Pendule {len(pins) + 1}",
-                "type": "pendulum",
-                "pivotX": round(px - 4.0, 1),
-                "pivotY": round(py - 12.0, 1),
-                "x": round(px, 1),
-                "y": round(py, 1),
-                "radius": round(max(16.0, math.sqrt(area) * 1.45), 1),
-                "strength": 1.0,
-            })
+            pin_cands.append((area, px, py))
+    pin_cands.sort(key=lambda item: -item[0])
+    for area, px, py in pin_cands[:4]:
+        pins.append({
+            "id": f"pin_{len(pins) + 1}",
+            "name": f"Bijou {len(pins) + 1}",
+            "type": "pendulum",
+            "pivotX": round(px - 2.0, 1),
+            "pivotY": round(py - 12.0, 1),
+            "x": round(px, 1),
+            "y": round(py, 1),
+            "radius": round(max(16.0, math.sqrt(area) * 1.35), 1),
+            "strength": 1.0,
+        })
 
     # Semantic Sub-Layer Map (char_parts.png):
     #   R = Hair locks (agile Physics3 hair chain)
     #   G = Cape / Skirt / Flowing cloth (heavy Physics3 cloth S-wave chain)
-    #   B = Upper Body / Shoulders (Body -> Neck -> Head kinematic follow)
+    #   B = Upper Body / Shoulders (Body -> Neck -> Head kinematic follow, limbs excluded!)
     #   A = 255
     body_top = (face_box[3] if face_box else cy1 + ch * 0.22)
     upper_body = np.clip((yy - (body_top - ch * 0.04)) / max(24.0, ch * 0.12), 0.0, 1.0) \
                * np.clip((cy1 + ch * 0.72 - yy) / max(32.0, ch * 0.22), 0.0, 1.0) * char_bin
+    if rigid_core.max() > 0.05:
+        upper_body = upper_body * (1.0 - np.clip(rigid_core * 0.85, 0.0, 1.0))
     upper_body = cv2.GaussianBlur(upper_body, (21, 21), 0)
 
     char_parts = np.stack([
@@ -1580,24 +1614,126 @@ def generate_closed_eyes_texture(rgb_in: np.ndarray, eyes: list) -> np.ndarray:
 
 
 def detect_gesture_pivots(pil_img: Image.Image, char_box, face_box):
-    """Detect hand/wrist for subtle idle hand gestures + mouth/cheek blush reference."""
-    hand_dets = detect_objects(pil_img, "hand.", box_threshold=0.25, text_threshold=0.22)
-    hand_pivot = None
-    if hand_dets:
-        bx1, by1, bx2, by2 = hand_dets[0]["box"]
-        hand_pivot = {
+    """Detect confident hand/wrist for subtle idle hand gestures (never invent a fake limb pivot when no hand is visible!)."""
+    W, H = pil_img.size
+    img_area = max(1.0, float(W * H))
+    hand_dets = detect_objects(pil_img, "hand.", box_threshold=0.34, text_threshold=0.26)
+    valid_hands = [
+        d for d in hand_dets
+        if ((d["box"][2] - d["box"][0]) * (d["box"][3] - d["box"][1])) <= img_area * 0.16
+    ]
+    if valid_hands:
+        bx1, by1, bx2, by2 = valid_hands[0]["box"]
+        return {
             "cx": round((bx1 + bx2) * 0.5, 1),
             "cy": round((by1 + by2) * 0.5, 1),
-            "radius": round(max(36.0, max(bx2 - bx1, by2 - by1) * 0.95), 1),
+            "radius": round(max(32.0, min(max(W, H) * 0.09, max(bx2 - bx1, by2 - by1) * 0.75)), 1),
+            "detected": True,
         }
+    cx1, cy1, cx2, cy2 = char_box
+    return {
+        "cx": round(cx1 + (cx2 - cx1) * 0.15, 1),
+        "cy": round(cy1 + (cy2 - cy1) * 0.80, 1),
+        "radius": 0.0,
+        "detected": False,
+    }
+
+
+def build_initial_studio_settings(
+    rgb: np.ndarray,
+    bg_rgb: np.ndarray,
+    alpha: np.ndarray,
+    bg_masks: np.ndarray,
+    char_masks: np.ndarray,
+    char_parts: np.ndarray,
+    hand_pivot: dict,
+) -> dict:
+    """
+    Calibrate clean, anatomically safe, contrast-preserving initial Studio settings for a newly imported illustration:
+      - sparkle = 0.0 (no kitschy 4-point star glints by default; relies on targeted directional shine)
+      - handGesture = 0.0 by default so human limbs/wrists stay 100% rigid until the user places an articulated hand
+      - capeWind enabled gently ONLY if loose flowing cape/skirt was genuinely segmented in char_parts.G
+      - sunOriginX & subtle atmosphere matched to the actual scene lighting!
+    """
+    H, W = bg_rgb.shape[:2]
+    upper_bg = bg_rgb[: max(16, int(H * 0.65)), :, :].astype(np.float32)
+    bg_luma = (0.299 * upper_bg[:, :, 0] + 0.587 * upper_bg[:, :, 1] + 0.114 * upper_bg[:, :, 2]) / 255.0
+    hi_thr = float(np.percentile(bg_luma, 88))
+    hi_mask = bg_luma >= max(0.35, hi_thr)
+    if int(hi_mask.sum()) >= 50:
+        xs_hi = np.where(hi_mask)[1]
+        sun_origin_x = round(float(np.clip(np.median(xs_hi) / max(1.0, float(W)), 0.06, 0.94)), 2)
     else:
-        cx1, cy1, cx2, cy2 = char_box
-        hand_pivot = {
-            "cx": round(cx1 + (cx2 - cx1) * 0.12, 1),
-            "cy": round(cy1 + (cy2 - cy1) * 0.82, 1),
-            "radius": 62.0,
-        }
-    return hand_pivot
+        sun_origin_x = 0.82
+
+    mean_luma = float(bg_luma.mean())
+    warmth = float((upper_bg[:, :, 0].mean() - upper_bg[:, :, 2].mean()) / 255.0)
+    char_area = max(1.0, float((alpha > 0.25).sum()))
+    cloth_cov = float((char_parts[:, :, 1] > 64).sum()) / char_area
+    gold_cov = float((char_masks[:, :, 2] > 64).sum()) / char_area
+    emissive_cov = float((char_masks[:, :, 3] > 64).sum()) / char_area
+    bg_wind_cov = float((bg_masks[:, :, 0] > 48).mean())
+
+    if warmth > 0.065 and mean_luma > 0.26:
+        fx_theme, accent = "temple", "gold"
+    elif warmth < -0.045:
+        fx_theme, accent = "mystic", "ice"
+    else:
+        fx_theme, accent = "sakura", ("gold" if gold_cov > emissive_cov else "emerald")
+
+    return {
+        "charParallax": 0.42,
+        "bgParallax": 0.38,
+        "layerSep": 0.15,
+        "contactShadow": 0.22,
+        "edgeSoftness": 0.75,
+        "eyeGlow": 0.24,
+        "breath": 0.78,
+        "chestSwell": 0.70,
+        "chestPhysics": 0.28,
+        "breathSpeed": 0.84,
+        "handGesture": 0.0,
+        "bodySway": 0.18,
+        "charHair": 0.82,
+        "hairFlowAmp": 0.95,
+        "hairFlowSpeed": 0.88,
+        "hairTurbulence": 0.58,
+        "hairSheen": 0.24,
+        "capeWind": 0.45 if cloth_cov >= 0.035 else 0.0,
+        "physics3": 0.30,
+        "neckShadow": 0.0,
+        "rimLight": 0.0,
+        "emissive": round(0.45 if emissive_cov >= 0.002 else 0.22, 2),
+        "accentColor": accent,
+        "gold": round(0.48 if gold_cov >= 0.003 else 0.24, 2),
+        "sparkle": 0.0,
+        "shine": 0.34,
+        "shineSpeed": 0.82,
+        "lightPreset": "none",
+        "relightAmp": 0.0,
+        "specAmp": 0.25,
+        "bgWind": round(0.65 if bg_wind_cov >= 0.02 else 0.25, 2),
+        "bgFlowAmp": 0.80,
+        "bgFlowSpeed": 0.78,
+        "bgFlowRipples": 0.65,
+        "bgBlur": 0.10,
+        "bgBokeh": 0.28,
+        "fxTheme": fx_theme,
+        "sunbeams": round(0.45 if hi_thr >= 0.55 else 0.24, 2),
+        "sunOriginX": sun_origin_x,
+        "mist": round(0.65 if mean_luma < 0.25 else 0.38, 2),
+        "dust": 0.65,
+        "butterflies": 0.0,
+        "embers": 0.0,
+        "bubbles": 0.0,
+        "bgExposure": 1.0,
+        "autoBlink": True,
+        "aliveGaze": True,
+        "mouseTrack": True,
+        "idleDrift": True,
+        "audioDemo": False,
+        "puppetMeshLBS": True,
+    }
 
 
 def process_image(image_path: str, out_dir: str, progress_cb=None, use_forge_inpaint: bool = False):
@@ -1776,6 +1912,20 @@ def process_image(image_path: str, out_dir: str, progress_cb=None, use_forge_inp
     }
     with open(os.path.join(out_dir, "rig.json"), "w", encoding="utf-8") as f:
         json.dump(rig, f, indent=2, ensure_ascii=False)
+
+    # Save calibrated, anatomically safe initial Studio settings (standalone=False so Studio UI stays visible!)
+    exp_settings_path = os.path.join(out_dir, "export_settings.json")
+    if not os.path.isfile(exp_settings_path):
+        init_settings = build_initial_studio_settings(
+            rgb, bg_rgb, alpha, bg_masks, char_masks, char_parts, hand_pivot
+        )
+        with open(exp_settings_path, "w", encoding="utf-8") as f:
+            json.dump(
+                {"standalone": False, "title": os.path.basename(os.path.normpath(out_dir)), "settings": init_settings},
+                f,
+                indent=2,
+                ensure_ascii=False,
+            )
 
     # Start with a 100% clean neutral background flow map (never smear trees/mountains automatically!)
     # User paints 🌊 Flux strictly on water/waterfall/clouds or clicks Auto Eau / Auto Nuages when desired.

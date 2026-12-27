@@ -920,7 +920,14 @@ def export_we_scene(
     depth_bg = np.array(Image.open(os.path.join(project_dir, "depth_bg.png")).convert("L"))
     depth_char = np.array(Image.open(os.path.join(project_dir, "depth_char.png")).convert("L"))
     bg_masks = np.array(Image.open(os.path.join(project_dir, "bg_masks.png")).convert("RGBA"))
-    char_masks = np.array(Image.open(os.path.join(project_dir, "char_masks.png")).convert("RGBA"))
+    cm_pil = Image.open(os.path.join(project_dir, "char_masks.png"))
+    if cm_pil.mode != "RGBA":
+        cm_rgb = np.array(cm_pil.convert("RGB"))
+        char_masks = np.dstack([cm_rgb, np.zeros(cm_rgb.shape[:2], dtype=np.uint8)])
+    else:
+        char_masks = np.array(cm_pil)
+        if float((char_masks[:, :, 3] >= 254).mean()) > 0.96:
+            char_masks[:, :, 3] = 0
 
     parts_path = os.path.join(project_dir, "char_parts.png")
     has_parts = os.path.isfile(parts_path)

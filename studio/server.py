@@ -346,6 +346,45 @@ _BLANK_RESET_SETTINGS = {
 }
 
 
+@app.route("/api/project/settings", methods=["POST"])
+def api_save_project_settings():
+    """Persist live Studio sliders, presets, lighting & automation toggles per project (standalone=False)."""
+    payload = request.get_json(silent=True) or {}
+    settings = payload.get("settings")
+    if not isinstance(settings, dict):
+        return jsonify({"error": "Objet settings attendu."}), 400
+    pdir = active_project_dir()
+    if not _has_live2d_assets(pdir):
+        return jsonify({"error": "Aucun projet actif."}), 400
+
+    exp_path = os.path.join(pdir, "export_settings.json")
+    title = str(payload.get("title") or "").strip() or active_slug()
+    if os.path.isfile(exp_path):
+        try:
+            with open(exp_path, "r", encoding="utf-8") as f:
+                old_exp = json.load(f)
+            if not payload.get("title") and old_exp.get("title"):
+                title = old_exp["title"]
+        except Exception:
+            pass
+
+    clean_settings = {}
+    for k, v in settings.items():
+        if k in ("uiVisible", "viewMode", "tool", "exploded3D", "showWireframe", "compareSplit", "motionHeatmap"):
+            continue
+        if isinstance(v, (bool, int, float, str)):
+            clean_settings[k] = round(v, 4) if isinstance(v, float) else v
+
+    with open(exp_path, "w", encoding="utf-8") as f:
+        json.dump(
+            {"standalone": False, "title": title, "settings": clean_settings},
+            f,
+            indent=2,
+            ensure_ascii=False,
+        )
+    return _no_cache(jsonify({"ok": True, "dossier": active_slug()}))
+
+
 @app.route("/api/project/reset", methods=["POST"])
 def api_reset_project():
     """

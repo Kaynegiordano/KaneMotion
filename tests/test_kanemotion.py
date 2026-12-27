@@ -460,6 +460,164 @@ class TestKaneMotionStandalone(unittest.TestCase):
         for sh_name, src in (("bg", bg_frag), ("char", ch_frag), ("l1", l1_frag), ("l2", l2_frag)):
             self.assertEqual(src.count("{"), src.count("}"), f"Unbalanced braces in {sh_name} shader")
 
+    def test_v110_autosave_settings_root_tuck_mirror_bones_and_audit(self):
+        import numpy as np
+        import bg_flow
+        import layer_detach
+        import normal_audit
+        import pipeline
+
+        pdir = self._create_mock_project("Test_V110_Pro")
+        W, H = 200, 140
+        src_rgb = np.full((H, W, 3), (30, 36, 48), dtype=np.uint8)
+        # Solid character torso in center (x=65..135, y=30..130) + symmetric left/right wings protruding outward
+        src_rgb[30:130, 65:135] = (210, 175, 160)
+        src_rgb[40:100, 20:68] = (120, 220, 250)
+        src_rgb[40:100, 132:180] = (120, 220, 250)
+        Image.fromarray(src_rgb, "RGB").save(os.path.join(pdir, "source.jpg"))
+        Image.new("RGB", (W, H), (30, 36, 48)).save(os.path.join(pdir, "background.png"))
+        char_rgba = np.zeros((H, W, 4), dtype=np.uint8)
+        char_rgba[:, :, :3] = src_rgb
+        char_rgba[30:130, 65:135, 3] = 255
+        char_rgba[40:100, 20:68, 3] = 255
+        char_rgba[40:100, 132:180, 3] = 255
+        Image.fromarray(char_rgba, "RGBA").save(os.path.join(pdir, "character.png"))
+        Image.fromarray(char_rgba, "RGBA").save(os.path.join(pdir, "character_orig.png"))
+        Image.new("L", (W, H), 120).save(os.path.join(pdir, "depth_bg.png"))
+        Image.new("L", (W, H), 210).save(os.path.join(pdir, "depth_char.png"))
+        Image.new("RGBA", (W, H), (0, 0, 0, 0)).save(os.path.join(pdir, "char_masks.png"))
+        Image.new("RGBA", (W, H), (0, 0, 0, 255)).save(os.path.join(pdir, "bg_masks.png"))
+
+        # 1. Verify back-layer hidden Root-Tuck extends inward under opaque torso while staying 0 outside body
+        wing_l_mask = np.zeros((H, W), dtype=np.float32)
+        wing_l_mask[40:100, 20:66] = 1.0
+        vis_back = layer_detach._build_visual_layer_rgba(
+            src_rgb, wing_l_mask, placement="back", char_orig_rgba=char_rgba, is_bg_source=False
+        )
+        # Inside opaque torso adjacent to wing root (x=76, y=70), root-tuck alpha must be > 100
+        self.assertGreater(int(vis_back[70, 76, 3]), 100)
+        # Outside character in background (x=10, y=20), alpha must stay 0
+        self.assertEqual(int(vis_back[20, 10, 3]), 0)
+
+        # Save symmetric left & right back wing layers and test safe generate_auto_bone_chains mirror pairing
+        os.makedirs(os.path.join(pdir, "layers"), exist_ok=True)
+        wing_r_mask = np.zeros((H, W), dtype=np.float32)
+        wing_r_mask[40:100, 134:180] = 1.0
+        vis_back_r = layer_detach._build_visual_layer_rgba(
+            src_rgb, wing_r_mask, placement="back", char_orig_rgba=char_rgba, is_bg_source=False
+        )
+        Image.fromarray(vis_back, "RGBA").save(os.path.join(pdir, "layers", "wing_l.png"))
+        Image.fromarray((wing_l_mask * 255).astype(np.uint8), "L").save(os.path.join(pdir, "layers", "wing_l_mask.png"))
+        Image.fromarray(vis_back_r, "RGBA").save(os.path.join(pdir, "layers", "wing_r.png"))
+        Image.fromarray((wing_r_mask * 255).astype(np.uint8), "L").save(os.path.join(pdir, "layers", "wing_r_mask.png"))
+
+        rig_v110 = {
+            "width": W,
+            "height": H,
+            "eyes": [
+                {"id": "left", "cx": 90.0, "cy": 52.0, "rx": 6.0, "ry": 3.5, "angle": 0.0},
+                {"id": "right", "cx": 110.0, "cy": 52.0, "rx": 6.0, "ry": 3.5, "angle": 0.0},
+            ],
+            "faceBox": [80.0, 38.0, 120.0, 72.0],
+            "headPivot": {"cx": 100.0, "cy": 54.0, "radius": 26.0},
+            "chestPivot": {"cx": 100.0, "cy": 86.0, "radius": 24.0},
+            "extraLayers": [
+                {
+                    "id": "wing_l",
+                    "name": "Aile Gauche",
+                    "file": "layers/wing_l.png",
+                    "maskFile": "layers/wing_l_mask.png",
+                    "placement": "back",
+                    "mode": "breathe_part",
+                    "amplitude": 0.5,
+                    "speed": 0.9,
+                    "pivotX": 66.0,
+                    "pivotY": 68.0,
+                    "bbox": [20, 40, 48, 60],
+                    "visible": True,
+                },
+                {
+                    "id": "wing_r",
+                    "name": "Aile Droite",
+                    "file": "layers/wing_r.png",
+                    "maskFile": "layers/wing_r_mask.png",
+                    "placement": "back",
+                    "mode": "breathe_part",
+                    "amplitude": 0.5,
+                    "speed": 0.9,
+                    "pivotX": 134.0,
+                    "pivotY": 68.0,
+                    "bbox": [132, 40, 48, 60],
+                    "visible": True,
+                },
+            ],
+        }
+        with open(os.path.join(pdir, "rig.json"), "w", encoding="utf-8") as f:
+            json.dump(rig_v110, f)
+
+        layer_detach.rebuild_character_layer(pdir, rig_v110)
+        auto_bones = bg_flow.generate_auto_bone_chains(pdir)
+        self.assertEqual(auto_bones["count"], 2)
+        # Never auto-generates rubbery limb chains on target == 'char'
+        self.assertTrue(all(c["target"] != "char" for c in auto_bones["boneChains"]))
+        # Exactly one of the symmetric wing chains is marked mirror=True with matching phase
+        self.assertEqual(sum(1 for c in auto_bones["boneChains"] if c.get("mirror")), 1)
+        self.assertEqual(auto_bones["boneChains"][0]["phase"], auto_bones["boneChains"][1]["phase"])
+
+        # 2. Verify /api/project/settings auto-save persists standalone=False & strips transient UI flags
+        self.server._ACTIVE_SLUG = "Test_V110_Pro"
+        r_set = self.client.post(
+            "/api/project/settings",
+            json={
+                "settings": {
+                    "shine": 0.44,
+                    "bgBokeh": 0.36,
+                    "sparkle": 0.0,
+                    "handGesture": 0.0,
+                    "motionHeatmap": True,
+                    "uiVisible": False,
+                }
+            },
+        )
+        self.assertEqual(r_set.status_code, 200)
+        with open(os.path.join(pdir, "export_settings.json"), encoding="utf-8") as f:
+            saved_exp = json.load(f)
+        self.assertFalse(saved_exp["standalone"])
+        self.assertAlmostEqual(saved_exp["settings"]["shine"], 0.44, places=2)
+        self.assertNotIn("motionHeatmap", saved_exp["settings"])
+        self.assertNotIn("uiVisible", saved_exp["settings"])
+
+        # 3. Verify initial studio settings helper enforces sparkle=0.0 & handGesture=0.0
+        init_st = pipeline.build_initial_studio_settings(
+            src_rgb,
+            src_rgb,
+            (char_rgba[:, :, 3] > 0).astype(np.float32),
+            np.zeros((H, W, 4), dtype=np.uint8),
+            np.zeros((H, W, 4), dtype=np.uint8),
+            np.zeros((H, W, 4), dtype=np.uint8),
+            {"cx": 30.0, "cy": 100.0, "radius": 0.0, "detected": False},
+        )
+        self.assertEqual(init_st["sparkle"], 0.0)
+        self.assertEqual(init_st["handGesture"], 0.0)
+
+        # 4. Verify Native WE Scene export compiles mirror bone chains with balanced HLSL braces & audit reports mirror bones
+        r_we = self.client.post(
+            "/api/export-scene",
+            json={"title": "Mirror_Wings_V110", "settings": saved_exp["settings"], "installToWe": False},
+        )
+        self.assertEqual(r_we.status_code, 200, r_we.get_data(as_text=True))
+        exp_dir = r_we.get_json()["exportDir"]
+        with open(os.path.join(exp_dir, "shaders", "effects", "live2d_layer_2.frag"), encoding="utf-8") as fh:
+            l2_hlsl = fh.read()
+        self.assertIn("mirror", l2_hlsl)
+        self.assertIn("sAng * -1.0", l2_hlsl)
+        self.assertEqual(l2_hlsl.count("{"), l2_hlsl.count("}"))
+
+        audit_res = normal_audit.audit_project_layers(pdir)
+        rig_chk = next(c for c in audit_res["checks"] if "Anatomie" in c["name"])
+        self.assertEqual(rig_chk["status"], "ok")
+        self.assertIn("1 miroir", rig_chk["detail"])
+
 
 if __name__ == "__main__":
     unittest.main()

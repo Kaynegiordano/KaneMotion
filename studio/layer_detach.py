@@ -534,19 +534,20 @@ def rebuild_character_layer(project_dir: str, rig: dict):
     if int(inpaint_hole.sum()) > 0 and int(valid_src.sum()) > 100:
         # Dilate hole by 3px so edge fringe of the detached object doesn't leak into the fill
         hole_dil = cv2.dilate(inpaint_hole, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
-        # Fill everything outside valid_src with nearest valid character color before inpainting
-        _, nearest_idx = cv2.distanceTransformWithLabels(
-            (~valid_src).astype(np.uint8), cv2.DIST_L2, 3, labelType=cv2.DIST_LABEL_PIXEL
-        )
-        # Fast fallback: use Telea on masked RGB where empty bg is temporarily painted with median border color
+        # Fill everything outside valid_src with true nearest valid character pixel color before inpainting
+        # so cv2.inpaint NEVER bleeds black transparent background OR flat median blotches into textured clothing/skin!
         bgr = cv2.cvtColor(orig_rgb, cv2.COLOR_RGB2BGR)
-        # Replace pixels outside character with neutral local color so Telea doesn't pull black fringes
-        outside_char = (orig_a < 0.35)
-        if outside_char.any():
-            # Soft dilation of character RGB outward
-            med_col = np.median(bgr[valid_src], axis=0).astype(np.uint8)
+        invalid_mask = ~valid_src
+        if invalid_mask.any():
+            _, nearest_lbl = cv2.distanceTransformWithLabels(
+                invalid_mask.astype(np.uint8), cv2.DIST_L2, 3, labelType=cv2.DIST_LABEL_PIXEL
+            )
+            valid_yx = np.argwhere(valid_src)
+            safe_idx = np.clip(nearest_lbl - 1, 0, len(valid_yx) - 1)
             bgr_clean = bgr.copy()
-            bgr_clean[outside_char] = med_col
+            ny = valid_yx[safe_idx[invalid_mask], 0]
+            nx = valid_yx[safe_idx[invalid_mask], 1]
+            bgr_clean[invalid_mask] = bgr[ny, nx]
         else:
             bgr_clean = bgr
 
@@ -574,6 +575,62 @@ def rebuild_character_layer(project_dir: str, rig: dict):
 
     out_rgba = _clean_rgba_for_png(np.dstack([final_rgb, np.clip(new_a * 255.0, 0, 255).astype(np.uint8)]))
     Image.fromarray(out_rgba, "RGBA").save(char_path)
+
+
+def _build_visual_layer_rgba(
+    src_rgb: np.ndarray,
+    mask_f32: np.ndarray,
+    placement: str = "front",
+    char_orig_rgba: np.ndarray | None = None,
+    is_bg_source: bool = False,
+) -> np.ndarray:
+    """
+    Build the visual RGBA PNG for a detached layer from 100% original pixels.
+    When placement == 'back' on a character-detached element (wings, back hair tails, capes, ribbons),
+    automatically generates a hidden inward Root-Tuck extension (~36px scaled by resolution) strictly
+    under the opaque remaining character body using nearest detached-edge color propagation, so flapping
+    or waving the back layer NEVER opens a transparent gap at the shoulder/back seam!
+    """
+    H, W = mask_f32.shape[:2]
+    vis_mask = np.clip(mask_f32, 0.0, 1.0)
+    vis_rgb = src_rgb.copy()
+
+    if placement == "back" and (not is_bg_source) and char_orig_rgba is not None:
+        orig_a = char_orig_rgba[:, :, 3].astype(np.float32) / 255.0
+        rem_solid = (orig_a > 0.94) & (vis_mask < 0.35)
+        det_core = vis_mask > 0.55
+        if int(det_core.sum()) >= 40 and int(rem_solid.sum()) >= 100:
+            scale = max(1.0, max(H, W) / 1920.0)
+            tuck_px = max(20.0, round(38.0 * scale))
+            # Distance inward from detached layer into opaque character body
+            dist_from_det, lbl_det = cv2.distanceTransformWithLabels(
+                (~det_core).astype(np.uint8), cv2.DIST_L2, 3, labelType=cv2.DIST_LABEL_PIXEL
+            )
+            # Keep tuck strictly >= 6px inside opaque body silhouette so it never peeks outside character.png!
+            inward_guard = cv2.erode(
+                (orig_a > 0.95).astype(np.uint8),
+                cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (max(7, int(round(11 * scale)) | 1),) * 2),
+            ) > 0
+            tuck_zone = inward_guard & (~det_core) & (dist_from_det <= tuck_px)
+            if tuck_zone.any():
+                tuck_alpha = np.clip(1.0 - dist_from_det / tuck_px, 0.0, 1.0) ** 0.85
+                tuck_alpha = cv2.GaussianBlur(tuck_alpha * inward_guard.astype(np.float32), (0, 0), 2.5)
+                det_yx = np.argwhere(det_core)
+                safe_idx = np.clip(lbl_det - 1, 0, len(det_yx) - 1)
+                prop_rgb = vis_rgb.copy()
+                ty = det_yx[safe_idx[tuck_zone], 0]
+                tx = det_yx[safe_idx[tuck_zone], 1]
+                prop_rgb[tuck_zone] = src_rgb[ty, tx]
+                prop_rgb = cv2.GaussianBlur(prop_rgb, (0, 0), 2.2)
+                w_rgb = np.clip((tuck_alpha - vis_mask) / np.maximum(1e-4, 1.0 - vis_mask), 0.0, 1.0)[..., None]
+                vis_rgb = np.where(
+                    (tuck_zone & (vis_mask < 0.85))[..., None],
+                    np.clip(vis_rgb.astype(np.float32) * (1.0 - w_rgb) + prop_rgb.astype(np.float32) * w_rgb, 0, 255).astype(np.uint8),
+                    vis_rgb,
+                )
+                vis_mask = np.maximum(vis_mask, tuck_alpha * 0.96)
+
+    return _clean_rgba_for_png(np.dstack([vis_rgb, np.clip(np.round(vis_mask * 255.0), 0, 255).astype(np.uint8)]))
 
 
 def commit_detach_layer(
@@ -627,15 +684,18 @@ def commit_detach_layer(
     extra = rig.get("extraLayers") or []
     layer_id = f"layer_{int(time.time() * 1000) % 1000000}"
 
-    # Extract 100% ORIGINAL pixels (zero generative drift!) with crisp soft anti-aliased alpha
-    layer_rgba = _clean_rgba_for_png(np.dstack([src_rgb, np.clip(mask * 255.0, 0, 255).astype(np.uint8)]))
+    safe_place = placement if placement in VALID_PLACEMENTS else "front"
+    safe_mode = mode if mode in VALID_LAYER_MODES else "swing"
+
+    # Extract 100% ORIGINAL pixels (plus automatic hidden inward Root-Tuck when placement == 'back'!)
+    layer_rgba = _build_visual_layer_rgba(
+        src_rgb, mask, placement=safe_place, char_orig_rgba=char_rgba, is_bg_source=is_bg_source
+    )
     file_rel = f"layers/{layer_id}.png"
     mask_rel = f"layers/{layer_id}_mask.png"
     Image.fromarray(layer_rgba, "RGBA").save(os.path.join(project_dir, file_rel))
     Image.fromarray(np.clip(mask * 255.0, 0, 255).astype(np.uint8), "L").save(os.path.join(project_dir, mask_rel))
 
-    safe_place = placement if placement in VALID_PLACEMENTS else "front"
-    safe_mode = mode if mode in VALID_LAYER_MODES else "swing"
     if follow_parent is None:
         follow_parent = 0.0 if (is_bg_source or safe_place == "bg_mid") else 0.72
     eff_parent = str(parent_id or "auto").strip()
@@ -674,8 +734,10 @@ def update_detach_layer(project_dir: str, layer_id: str, patch: dict) -> dict | 
     rig = _load_rig(project_dir)
     extra = rig.get("extraLayers") or []
     found = None
+    old_place = None
     for lyr in extra:
         if lyr.get("id") == layer_id:
+            old_place = lyr.get("placement", "front")
             for k in ("name", "mode", "placement", "visible", "parentId", "headLocked"):
                 if k in patch:
                     lyr[k] = patch[k]
@@ -686,6 +748,22 @@ def update_detach_layer(project_dir: str, layer_id: str, patch: dict) -> dict | 
             break
     if found is None:
         return None
+    # Refresh hidden root-tuck automatically if a surgical character layer switched to/from 'back' placement
+    new_place = found.get("placement", "front")
+    if (
+        new_place != old_place
+        and not found.get("external")
+        and found.get("sourceLayer") != "bg"
+    ):
+        src_p = os.path.join(project_dir, "source.jpg")
+        msk_p = os.path.join(project_dir, found.get("maskFile", ""))
+        out_p = os.path.join(project_dir, found.get("file", ""))
+        if os.path.isfile(src_p) and os.path.isfile(msk_p) and found.get("file"):
+            src_rgb = np.array(Image.open(src_p).convert("RGB"))
+            msk_f = np.array(Image.open(msk_p).convert("L")).astype(np.float32) / 255.0
+            char_rgba = _get_base_character_rgba(project_dir)
+            vis_rgba = _build_visual_layer_rgba(src_rgb, msk_f, placement=new_place, char_orig_rgba=char_rgba, is_bg_source=False)
+            Image.fromarray(vis_rgba, "RGBA").save(out_p)
     rig["extraLayers"] = extra
     _save_rig(project_dir, rig)
     return rig
@@ -733,7 +811,15 @@ def refine_layer_mask(project_dir: str, layer_id: str, mask_png_bytes: bytes) ->
     mask = np.clip(cv2.GaussianBlur(m_raw, (0, 0), 0.75), 0.0, 1.0)
     mask_u8 = np.clip(np.round(mask * 255.0), 0, 255).astype(np.uint8)
 
-    layer_rgba = _clean_rgba_for_png(np.dstack([src_rgb, mask_u8]))
+    char_rgba = _get_base_character_rgba(project_dir)
+    is_bg_src = target.get("sourceLayer") == "bg"
+    layer_rgba = _build_visual_layer_rgba(
+        src_rgb,
+        mask,
+        placement=str(target.get("placement", "front")),
+        char_orig_rgba=char_rgba,
+        is_bg_source=is_bg_src,
+    )
     file_rel = target.get("file") or f"layers/{layer_id}.png"
     mask_rel = target.get("maskFile") or f"layers/{layer_id}_mask.png"
     Image.fromarray(layer_rgba, "RGBA").save(os.path.join(project_dir, file_rel))

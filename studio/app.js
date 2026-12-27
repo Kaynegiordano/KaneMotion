@@ -47,8 +47,8 @@
     chestSwell: 0.80,
     chestPhysics: 0.35,
     breathSpeed: 0.85,
-    handGesture: 1.15,
-    bodySway: 0.35,
+    handGesture: 0.0,
+    bodySway: 0.22,
     charHair: 0.90,
     hairFlowAmp: 1.00,
     hairFlowSpeed: 0.90,
@@ -68,9 +68,10 @@
     relightAmp: 0.65,
     specAmp: 0.45,
 
-    // v5.0 Workbench inspection & v6.0 Puppet Mesh LBS
+    // v5.0 Workbench inspection & v6.0/v7.0 Puppet Mesh LBS + Motion Rigidity Heatmap
     exploded3D: false,
     showWireframe: false,
+    motionHeatmap: false,
     compareSplit: false,
     comparePos: 0.50,
     puppetMeshLBS: true,
@@ -184,7 +185,7 @@
       blinkL: 0.0, blinkR: 0.0, headYaw: 0.0, headPitch: 0.0, headTilt: 0.0,
       smile: 0.0, mouthOpen: 0.0, eyebrow: 0.0, blush: 0.0, eyeGlow: 0.38,
       breath: 0.90, chestSwell: 0.85, chestPhysics: 0.35, breathSpeed: 0.82,
-      handGesture: 1.15, bodySway: 0.35, charHair: 0.80, capeWind: 0.0, physics3: 0.35, neckShadow: 0.0, bgWind: 0.85,
+      handGesture: 0.0, bodySway: 0.22, charHair: 0.80, capeWind: 0.0, physics3: 0.35, neckShadow: 0.0, bgWind: 0.85,
       bgBlur: 0.12, bgBokeh: 0.28, fxTheme: "sakura", sunbeams: 1.05, sunOriginX: 0.92, mist: 1.25,
       dust: 1.05, emissive: 0.55, accentColor: "emerald", gold: 0.50, shine: 0.42, shineSpeed: 0.85,
       rimLight: 0.0, autoBlink: true, aliveGaze: true,
@@ -298,9 +299,16 @@
     audioBass: 0,
     smoothAudio: 0,
 
-    // Editor cursor
+    // Editor cursor & viewport pan/zoom
     cursorX: -100, cursorY: -100,
     isPainting: false,
+    paintMaskDirty: false,
+    isPanningView: false,
+    panStartX: 0,
+    panStartY: 0,
+    panOrigCenterX: 0.5,
+    panOrigCenterY: 0.5,
+    spaceHeld: false,
 
     // v5.0 3D Exploded Layer View, Original Split Comparator & Normal Map Flashlight
     explodeT: 0.0,
@@ -1609,8 +1617,8 @@
           vec2 hDisp = evalArticulatedHand(hpPx, uHand1, uHand1Meta, 0.0, theta, faceKeep);
           hDisp += evalArticulatedHand(hpPx, uHand2, uHand2Meta, 1.7, theta, faceKeep);
           uv += hDisp / uImageSize;
-        } else {
-          // Improved resolution-independent fallback when rig.hands[] is not yet placed
+        } else if (uHandPivot.z >= 16.0) {
+          // Improved resolution-independent fallback ONLY when a real handPivot (radius >= 16) exists
           vec2 relHand = hpPx - uHandPivot.xy;
           float hRad = max(28.0, uHandPivot.z);
           float hDist = length(relHand) / hRad;
@@ -2674,7 +2682,8 @@
           segAng = (w1 + w2 + bSettle + mWhip) * amp;
         }
       }
-      cumAng += segAng;
+      const mirrorSign = c.mirror ? -1.0 : 1.0;
+      cumAng += segAng * mirrorSign;
       const ci = Math.cos(-cumAng);
       const si = Math.sin(-cumAng);
       const rad0 = baseRad * (1.0 + (taper - 1.0) * frac0);
@@ -3145,6 +3154,24 @@
     } catch (_) {}
     if (welcomeEl) welcomeEl.classList.add("hidden");
 
+    // Reset transient settings to clean studio defaults before overlaying project-specific export_settings.json
+    // so settings from a previously opened project NEVER leak into another project!
+    const keepUiVis = state.uiVisible;
+    const keepLeft = state.leftPanelOpen;
+    const keepRight = state.rightPanelOpen;
+    Object.assign(state, defaults, {
+      uiVisible: keepUiVis,
+      leftPanelOpen: keepLeft,
+      rightPanelOpen: keepRight,
+      tool: "preview",
+      viewMode: "final",
+      exploded3D: false,
+      showWireframe: false,
+      motionHeatmap: false,
+      compareSplit: false,
+    });
+    syncUIFromState();
+
     try {
       const expRes = await fetch(`${base}/export_settings.json${q}`);
       if (expRes.ok) {
@@ -3174,6 +3201,8 @@
     detachState.undoStack = [];
     detachState.dirty = false;
     boneState.draftJoints = [];
+    clearStudioHistory();
+    resetMotionHeatmapBuffer();
     renderCustomZonesList();
     renderBoneChainsList();
 
@@ -3238,6 +3267,24 @@
     editMasks.charData = readUnpremultipliedRGBA(charGL, textures.char.masks, charMasksImg.naturalWidth || IMG_W, charMasksImg.naturalHeight || IMG_H);
     editMasks.charDataW = charMasksImg.naturalWidth || IMG_W;
     editMasks.charDataH = charMasksImg.naturalHeight || IMG_H;
+    // Auto-heal 24-bit RGB char_masks.png (where browser sets A=255 everywhere, which would blow out emissiveMask!)
+    if (editMasks.charData && editMasks.charData.length >= 16) {
+      const cd = editMasks.charData;
+      const nPx = cd.length >> 2;
+      const stride = Math.max(1, Math.floor(nPx / 512));
+      let fullAlphaHits = 0, samples = 0;
+      for (let p = 0; p < nPx; p += stride) {
+        samples++;
+        if (cd[(p << 2) + 3] >= 254) fullAlphaHits++;
+      }
+      if (samples > 0 && fullAlphaHits / samples > 0.96) {
+        for (let i = 3; i < cd.length; i += 4) cd[i] = 0;
+        charGL.activeTexture(charGL.TEXTURE2);
+        charGL.bindTexture(charGL.TEXTURE_2D, textures.char.masks);
+        charGL.pixelStorei(charGL.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        charGL.texImage2D(charGL.TEXTURE_2D, 0, charGL.RGBA, editMasks.charDataW, editMasks.charDataH, 0, charGL.RGBA, charGL.UNSIGNED_BYTE, cd);
+      }
+    }
     textures.char.eyesClosed = uploadTexture(charGL, 3, closedImg, textures.char.eyesClosed);
     textures.char.blinkAtlas = uploadTexture(charGL, 4, atlasImg || closedImg, textures.char.blinkAtlas);
     textures.char.hasBlinkAtlas = Boolean(atlasImg && rig.blinkAtlas && rig.blinkAtlas.frames > 0);
@@ -3836,7 +3883,7 @@
         if (!c || c.enabled === false || !Array.isArray(c.joints) || c.joints.length < 2) return;
         const solved = solveBoneChainFK(c, tAnim, 0, 0, false, runtime.gustAmount || 0, breathW);
         const dPts = solved.defPts || c.joints;
-        edCtx.strokeStyle = "rgba(255, 95, 220, 0.90)";
+        edCtx.strokeStyle = c.mirror ? "rgba(62, 242, 140, 0.92)" : "rgba(255, 95, 220, 0.90)";
         edCtx.lineWidth = 2.4;
         edCtx.beginPath();
         dPts.forEach((p, idx) => {
@@ -3846,6 +3893,10 @@
         edCtx.stroke();
       });
       edCtx.restore();
+    }
+
+    if (state.motionHeatmap && runtime.explodeT < 0.05) {
+      renderMotionHeatmapOverlay(edCtx, cw, ch, dpr);
     }
 
     if (runtime.explodeT > 0.05) {
@@ -4330,7 +4381,7 @@
         edCtx.fillStyle = "#ffffff";
         edCtx.font = "600 11px Segoe UI, sans-serif";
         edCtx.textAlign = "center";
-        edCtx.fillText(`${stMeta.icon} ${c.name || `Chaîne ${cIdx + 1}`}`, restPts[0].x, restPts[0].y - 16);
+        edCtx.fillText(`${stMeta.icon}${c.mirror ? "🪞" : ""} ${c.name || `Chaîne ${cIdx + 1}`}`, restPts[0].x, restPts[0].y - 16);
         edCtx.restore();
       });
 
@@ -4699,19 +4750,360 @@
     if (idx >= 0) { rig.pins.splice(idx, 1); showToast("Épingle supprimée"); }
   });
 
+  // =========================================================================
+  // STUDIO UNDO/REDO ENGINE (20 STEPS), AUTO-SAVE SETTINGS, HEATMAP & ZOOM/PAN
+  // =========================================================================
+  const studioHistory = { undo: [], redo: [], maxSteps: 20 };
+  let settingsSaveTimer = null;
+
+  const motionHeatBuf = {
+    w: 224,
+    h: 126,
+    compCanvas: document.createElement("canvas"),
+    heatCanvas: document.createElement("canvas"),
+    prevLuma: null,
+    emaEnergy: null,
+  };
+
+  function resetMotionHeatmapBuffer() {
+    motionHeatBuf.prevLuma = null;
+    motionHeatBuf.emaEnergy = null;
+  }
+
+  function renderMotionHeatmapOverlay(ctx, cw, ch, dpr) {
+    const hw = motionHeatBuf.w;
+    const hh = motionHeatBuf.h;
+    if (motionHeatBuf.compCanvas.width !== hw || motionHeatBuf.compCanvas.height !== hh) {
+      motionHeatBuf.compCanvas.width = hw;
+      motionHeatBuf.compCanvas.height = hh;
+      motionHeatBuf.heatCanvas.width = hw;
+      motionHeatBuf.heatCanvas.height = hh;
+    }
+    const cctx = motionHeatBuf.compCanvas.getContext("2d", { willReadFrequently: true });
+    cctx.clearRect(0, 0, hw, hh);
+    cctx.drawImage(bgCanvas, 0, 0, hw, hh);
+    cctx.drawImage(charCanvas, 0, 0, hw, hh);
+    const px = cctx.getImageData(0, 0, hw, hh).data;
+    const n = hw * hh;
+    if (!motionHeatBuf.prevLuma || motionHeatBuf.prevLuma.length !== n) {
+      motionHeatBuf.prevLuma = new Float32Array(n);
+      motionHeatBuf.emaEnergy = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        motionHeatBuf.prevLuma[i] = px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114;
+      }
+      return;
+    }
+    const hctx = motionHeatBuf.heatCanvas.getContext("2d");
+    const outImg = hctx.createImageData(hw, hh);
+    const od = outImg.data;
+    const prev = motionHeatBuf.prevLuma;
+    const ema = motionHeatBuf.emaEnergy;
+
+    for (let i = 0; i < n; i++) {
+      const lum = px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114;
+      const diff = Math.abs(lum - prev[i]);
+      prev[i] = lum;
+      const curE = Math.min(1.0, Math.max(ema[i] * 0.90, Math.min(1.0, diff / 8.5)));
+      ema[i] = curE;
+      const o = i * 4;
+      if (curE < 0.035) {
+        // 100% rigid pixel -> cool deep midnight blue veil
+        od[o] = 10; od[o + 1] = 22; od[o + 2] = 52; od[o + 3] = 88;
+      } else if (curE < 0.35) {
+        const u = (curE - 0.035) / 0.315;
+        od[o] = Math.round(16 + u * 28);
+        od[o + 1] = Math.round(125 + u * 115);
+        od[o + 2] = Math.round(220 - u * 60);
+        od[o + 3] = Math.round(105 + u * 55);
+      } else if (curE < 0.72) {
+        const u = (curE - 0.35) / 0.37;
+        od[o] = Math.round(44 + u * 201);
+        od[o + 1] = Math.round(240 - u * 38);
+        od[o + 2] = Math.round(160 - u * 115);
+        od[o + 3] = Math.round(160 + u * 32);
+      } else {
+        const u = (curE - 0.72) / 0.28;
+        od[o] = 255;
+        od[o + 1] = Math.round(202 - u * 120);
+        od[o + 2] = Math.round(45 + u * 30);
+        od[o + 3] = 205;
+      }
+    }
+    hctx.putImageData(outImg, 0, 0);
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(motionHeatBuf.heatCanvas, 0, 0, cw, ch);
+
+    const bw = 420, bx = cw * 0.5 - bw * 0.5, by = 60;
+    ctx.fillStyle = "rgba(10, 14, 24, 0.84)";
+    ctx.strokeStyle = "rgba(62, 242, 140, 0.55)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, 26, 13);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#e8eef8";
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("🔥 Inspecteur de Rigidité (Caméra figée) : Bleu = 100 % Rigide • Cyan/Vert/Or = Mouvement", cw * 0.5, by + 13);
+    ctx.restore();
+  }
+
+  function updateUndoRedoButtons() {
+    const bU = document.getElementById("btnUndo");
+    const bR = document.getElementById("btnRedo");
+    if (bU) bU.disabled = studioHistory.undo.length === 0;
+    if (bR) bR.disabled = studioHistory.redo.length === 0;
+  }
+
+  function clearStudioHistory() {
+    studioHistory.undo = [];
+    studioHistory.redo = [];
+    updateUndoRedoButtons();
+  }
+
+  function captureStudioSnapshot(kind) {
+    if (kind === "rig") {
+      return { kind, data: JSON.stringify(rig) };
+    }
+    if (kind === "settings") {
+      const snap = {};
+      Object.keys(defaults).forEach((k) => {
+        if (!["uiVisible", "viewMode", "tool", "exploded3D", "showWireframe", "motionHeatmap", "compareSplit"].includes(k)) {
+          snap[k] = state[k];
+        }
+      });
+      return { kind, data: JSON.stringify(snap) };
+    }
+    if (kind === "char_masks") {
+      const mw = editMasks.charDataW || IMG_W;
+      const mh = editMasks.charDataH || IMG_H;
+      if (!editMasks.charData) return null;
+      return { kind, w: mw, h: mh, pixels: new Uint8Array(editMasks.charData) };
+    }
+    if (kind === "bg_masks") {
+      const c = editMasks.bgCanvas;
+      if (!c.width || !c.height) return null;
+      return { kind, w: c.width, h: c.height, pixels: new Uint8ClampedArray(c.getContext("2d").getImageData(0, 0, c.width, c.height).data) };
+    }
+    if (kind === "hair_flow") {
+      if (!hairFlowState.pixels) return null;
+      return { kind, w: editMasks.hairFlowCanvas.width, h: editMasks.hairFlowCanvas.height, pixels: new Uint8ClampedArray(hairFlowState.pixels.data) };
+    }
+    if (kind === "bg_flow") {
+      if (!bgFlowState.pixels) return null;
+      return { kind, w: editMasks.bgFlowCanvas.width, h: editMasks.bgFlowCanvas.height, pixels: new Uint8ClampedArray(bgFlowState.pixels.data) };
+    }
+    return null;
+  }
+
+  function pushStudioUndo(kind) {
+    const snap = captureStudioSnapshot(kind);
+    if (!snap) return;
+    studioHistory.undo.push(snap);
+    if (studioHistory.undo.length > studioHistory.maxSteps) studioHistory.undo.shift();
+    studioHistory.redo = [];
+    updateUndoRedoButtons();
+  }
+
+  async function saveMaskLayerToServer(isBg, showOkToast = true) {
+    const layer = isBg ? "bg_masks" : "char_masks";
+    try {
+      let bodyObj;
+      if (!isBg && editMasks.charData) {
+        const mw = editMasks.charDataW || IMG_W;
+        const mh = editMasks.charDataH || IMG_H;
+        const cRgb = document.createElement("canvas");
+        const cAlp = document.createElement("canvas");
+        cRgb.width = cAlp.width = mw;
+        cRgb.height = cAlp.height = mh;
+        const ctxR = cRgb.getContext("2d");
+        const ctxA = cAlp.getContext("2d");
+        const imgR = ctxR.createImageData(mw, mh);
+        const imgA = ctxA.createImageData(mw, mh);
+        const src = editMasks.charData;
+        const dR = imgR.data, dA = imgA.data;
+        for (let i = 0; i < src.length; i += 4) {
+          dR[i] = src[i]; dR[i + 1] = src[i + 1]; dR[i + 2] = src[i + 2]; dR[i + 3] = 255;
+          const a = src[i + 3];
+          dA[i] = a; dA[i + 1] = a; dA[i + 2] = a; dA[i + 3] = 255;
+        }
+        ctxR.putImageData(imgR, 0, 0);
+        ctxA.putImageData(imgA, 0, 0);
+        bodyObj = { rgbDataUrl: cRgb.toDataURL("image/png"), alphaDataUrl: cAlp.toDataURL("image/png") };
+      } else {
+        bodyObj = { dataUrl: editMasks.bgCanvas.toDataURL("image/png") };
+      }
+      const res = await fetch(`/api/mask/${layer}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bodyObj),
+      });
+      if (res.ok && showOkToast) showToast("Masque sauvegardé ✓");
+    } catch (_) {
+      if (showOkToast) showToast("Indisponible hors serveur");
+    }
+  }
+
+  function applyStudioSnapshot(snap) {
+    if (!snap) return;
+    if (snap.kind === "rig") {
+      rig = JSON.parse(snap.data);
+      renderCustomZonesList();
+      renderBoneChainsList();
+      saveRigToServer(null, false);
+    } else if (snap.kind === "settings") {
+      Object.assign(state, JSON.parse(snap.data));
+      syncUIFromState();
+      scheduleSaveProjectSettings(80);
+    } else if (snap.kind === "char_masks" && editMasks.charData && editMasks.charData.length === snap.pixels.length) {
+      editMasks.charData.set(snap.pixels);
+      charGL.activeTexture(charGL.TEXTURE2);
+      charGL.bindTexture(charGL.TEXTURE_2D, textures.char.masks);
+      charGL.pixelStorei(charGL.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      charGL.texSubImage2D(charGL.TEXTURE_2D, 0, 0, 0, snap.w, snap.h, charGL.RGBA, charGL.UNSIGNED_BYTE, editMasks.charData);
+      saveMaskLayerToServer(false, false);
+    } else if (snap.kind === "bg_masks") {
+      const ctx = editMasks.bgCanvas.getContext("2d");
+      const im = ctx.createImageData(snap.w, snap.h);
+      im.data.set(snap.pixels);
+      ctx.putImageData(im, 0, 0);
+      uploadTexture(bgGL, 2, editMasks.bgCanvas, textures.bg.masks);
+      saveMaskLayerToServer(true, false);
+    } else if (snap.kind === "hair_flow" && hairFlowState.pixels && hairFlowState.pixels.data.length === snap.pixels.length) {
+      hairFlowState.pixels.data.set(snap.pixels);
+      editMasks.hairFlowCanvas.getContext("2d").putImageData(hairFlowState.pixels, 0, 0);
+      textures.char.hairFlow = uploadTexture(charGL, 8, editMasks.hairFlowCanvas, textures.char.hairFlow);
+      textures.char.hasHairFlow = true;
+      hairFlowState.dirty = true;
+      saveHairFlowToServer();
+    } else if (snap.kind === "bg_flow" && bgFlowState.pixels && bgFlowState.pixels.data.length === snap.pixels.length) {
+      bgFlowState.pixels.data.set(snap.pixels);
+      editMasks.bgFlowCanvas.getContext("2d").putImageData(bgFlowState.pixels, 0, 0);
+      textures.bg.flow = uploadTexture(bgGL, 3, editMasks.bgFlowCanvas, textures.bg.flow);
+      textures.bg.hasBgFlow = true;
+      bgFlowState.dirty = true;
+      saveBgFlowToServer(false);
+    }
+  }
+
+  function performStudioUndo() {
+    if (state.tool === "detach" && (detachState.subTool === "erase" || detachState.subTool === "restore") && detachState.undoStack.length) {
+      undoDetachBrush();
+      return;
+    }
+    if (!studioHistory.undo.length) return;
+    const prev = studioHistory.undo.pop();
+    const cur = captureStudioSnapshot(prev.kind);
+    if (cur) studioHistory.redo.push(cur);
+    applyStudioSnapshot(prev);
+    updateUndoRedoButtons();
+    showToast("Annulé ↩ (Ctrl+Z)");
+  }
+
+  function performStudioRedo() {
+    if (!studioHistory.redo.length) return;
+    const next = studioHistory.redo.pop();
+    const cur = captureStudioSnapshot(next.kind);
+    if (cur) studioHistory.undo.push(cur);
+    applyStudioSnapshot(next);
+    updateUndoRedoButtons();
+    showToast("Rétabli ↪ (Ctrl+Y)");
+  }
+
+  function scheduleSaveProjectSettings(delayMs = 380) {
+    if (isWallpaperEngine) return;
+    clearTimeout(settingsSaveTimer);
+    settingsSaveTimer = setTimeout(async () => {
+      try {
+        await fetch("/api/project/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ settings: state }),
+        });
+      } catch (_) {}
+    }, delayMs);
+  }
+
+  function updateZoomBadgeUI() {
+    const btn = document.getElementById("btnZoomReset");
+    if (!btn) return;
+    const pct = Math.round((runtime.targetZoom / 1.055) * 100);
+    btn.textContent = `🔍 ${pct}%`;
+    btn.classList.toggle("active", Math.abs(runtime.targetZoom - 1.055) > 0.04 || Math.hypot(runtime.targetCenterX - getDefaultCenterX(), runtime.targetCenterY - 0.5) > 0.03);
+  }
+
+  function resetViewportZoomPan() {
+    runtime.targetZoom = 1.055;
+    runtime.targetCenterX = getDefaultCenterX();
+    runtime.targetCenterY = 0.5;
+    runtime.dragOffsetX = 0;
+    runtime.dragOffsetY = 0;
+    updateZoomBadgeUI();
+  }
+
+  document.getElementById("stage")?.addEventListener("wheel", (e) => {
+    if (e.target.closest(".panel, .modal-card, .topbar, .context-bar, .workbench-dock")) return;
+    e.preventDefault();
+    const rect = editorCanvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const cw = Math.max(1, editorCanvas.clientWidth);
+    const ch = Math.max(1, editorCanvas.clientHeight);
+    const { sx, sy } = getCoverScale();
+    const su = mx / cw;
+    const sv = my / ch;
+    const oldZoom = runtime.targetZoom;
+    const factor = e.deltaY < 0 ? 1.14 : (1.0 / 1.14);
+    const newZoom = Math.max(1.0, Math.min(6.0, oldZoom * factor));
+    // Anchor exact image UV under mouse cursor while zooming!
+    const uCursor = (su - 0.5) * sx / oldZoom + runtime.targetCenterX;
+    const vCursor = (sv - 0.5) * sy / oldZoom + runtime.targetCenterY;
+    let nextCX = uCursor - (su - 0.5) * sx / newZoom;
+    let nextCY = vCursor - (sv - 0.5) * sy / newZoom;
+    const maxPan = Math.max(0.02, 0.5 - 0.42 / newZoom);
+    nextCX = Math.max(0.5 - maxPan, Math.min(0.5 + maxPan, nextCX));
+    nextCY = Math.max(0.5 - maxPan, Math.min(0.5 + maxPan, nextCY));
+    runtime.targetZoom = newZoom;
+    runtime.targetCenterX = nextCX;
+    runtime.targetCenterY = nextCY;
+    updateZoomBadgeUI();
+  }, { passive: false });
+
+  window.addEventListener("mousedown", (e) => {
+    if (e.target.closest(".panel, .modal-card, .topbar, .context-bar, .workbench-dock, button, input, select, textarea")) return;
+    if (e.button === 1 || (e.button === 0 && (e.altKey || runtime.spaceHeld))) {
+      e.preventDefault();
+      e.stopPropagation();
+      runtime.isPanningView = true;
+      runtime.panStartX = e.clientX;
+      runtime.panStartY = e.clientY;
+      runtime.panOrigCenterX = runtime.targetCenterX;
+      runtime.panOrigCenterY = runtime.targetCenterY;
+    }
+  }, true);
+
   editorCanvas.addEventListener("mousedown", (e) => {
+    if (runtime.isPanningView || e.altKey || runtime.spaceHeld) return;
     if (e.button !== 0) return;
     const rect = editorCanvas.getBoundingClientRect();
     const mx = e.clientX - rect.left, my = e.clientY - rect.top;
 
     if (state.tool === "brush") {
+      const isBgMask = state.brushTarget === "bg_wind" || state.brushTarget === "bg_sparkle";
+      pushStudioUndo(isBgMask ? "bg_masks" : "char_masks");
       runtime.isPainting = true;
+      runtime.paintMaskDirty = true;
       const p = screenToImage(mx, my);
       paintMaskAt(p.x, p.y);
       return;
     }
 
     if (state.tool === "bgflow") {
+      pushStudioUndo("bg_flow");
       const p = screenToImage(mx, my);
       bgFlowState.isDrawing = true;
       bgFlowState.lastPt = { x: p.x, y: p.y };
@@ -4751,6 +5143,7 @@
         const rHx = (a0.x + b0.x) * 0.5 + (-dy0 / l0) * rMid;
         const rHy = (a0.y + b0.y) * 0.5 + (dx0 / l0) * rMid;
         if (Math.hypot(mx - rHx, my - rHy) < 16) {
+          pushStudioUndo("rig");
           activeHandle = { kind: "boneRadius", chainIdx: selIdx };
           return;
         }
@@ -4768,6 +5161,7 @@
             const u = Math.max(0.1, Math.min(0.9, ((mx - a.x) * abx + (my - a.y) * aby) / ab2));
             const dist = Math.hypot(mx - (a.x + abx * u), my - (a.y + aby * u));
             if (dist < 16) {
+              pushStudioUndo("rig");
               pts.splice(k + 1, 0, [Math.round(im.x * 10) / 10, Math.round(im.y * 10) / 10]);
               state.selectedBoneId = chains[i].id;
               renderBoneChainsList();
@@ -4783,6 +5177,7 @@
         for (let j = 0; j < pts.length; j++) {
           const s = imageToScreen(pts[j][0], pts[j][1]);
           if (Math.hypot(mx - s.x, my - s.y) < 16) {
+            pushStudioUndo("rig");
             state.selectedBoneId = chains[i].id;
             renderBoneChainsList();
             activeHandle = { kind: "boneJoint", chainIdx: i, jointIdx: j };
@@ -4794,6 +5189,7 @@
     }
 
     if (state.tool === "hair") {
+      pushStudioUndo("hair_flow");
       const p = screenToImage(mx, my);
       hairFlowState.isDrawing = true;
       hairFlowState.lastPt = { x: p.x, y: p.y };
@@ -4816,9 +5212,9 @@
         const rxS = imageRadiusToScreen(eye.rx), ryS = imageRadiusToScreen(eye.ry);
         const hW = { x: c.x + Math.cos(rad) * rxS, y: c.y + Math.sin(rad) * rxS };
         const hH = { x: c.x + Math.sin(rad) * ryS, y: c.y - Math.cos(rad) * ryS };
-        if (Math.hypot(mx - hW.x, my - hW.y) < 12) { activeHandle = { kind: "eye", idx: i, part: "w" }; return; }
-        if (Math.hypot(mx - hH.x, my - hH.y) < 12) { activeHandle = { kind: "eye", idx: i, part: "h" }; return; }
-        if (Math.hypot(mx - c.x, my - c.y) < 14) { activeHandle = { kind: "eye", idx: i, part: "c" }; return; }
+        if (Math.hypot(mx - hW.x, my - hW.y) < 12) { pushStudioUndo("rig"); activeHandle = { kind: "eye", idx: i, part: "w" }; return; }
+        if (Math.hypot(mx - hH.x, my - hH.y) < 12) { pushStudioUndo("rig"); activeHandle = { kind: "eye", idx: i, part: "h" }; return; }
+        if (Math.hypot(mx - c.x, my - c.y) < 14) { pushStudioUndo("rig"); activeHandle = { kind: "eye", idx: i, part: "c" }; return; }
       }
       return;
     }
@@ -4832,6 +5228,7 @@
           const hint = document.getElementById("bodyZoneHint");
           if (hint) hint.textContent = "Poignet posé ⚓ — clique maintenant sur la pointe des doigts 🖐️";
         } else {
+          pushStudioUndo("rig");
           if (!Array.isArray(rig.hands)) rig.hands = [];
           const w = runtime.draftHandWrist;
           const span = Math.hypot(im.x - w.x, im.y - w.y);
@@ -4863,9 +5260,9 @@
         const len = Math.hypot(dx, dy) || 1;
         const midX = (wPt.x + tPt.x) * 0.5 + (-dy / len) * rScr * 0.80;
         const midY = (wPt.y + tPt.y) * 0.5 + (dx / len) * rScr * 0.80;
-        if (Math.hypot(mx - midX, my - midY) < 15) { state.selectedHandIdx = i; activeHandle = { kind: "hand", idx: i, part: "r" }; return; }
-        if (Math.hypot(mx - tPt.x, my - tPt.y) < 17) { state.selectedHandIdx = i; activeHandle = { kind: "hand", idx: i, part: "tip" }; return; }
-        if (Math.hypot(mx - wPt.x, my - wPt.y) < 17) { state.selectedHandIdx = i; activeHandle = { kind: "hand", idx: i, part: "wrist" }; return; }
+        if (Math.hypot(mx - midX, my - midY) < 15) { pushStudioUndo("rig"); state.selectedHandIdx = i; activeHandle = { kind: "hand", idx: i, part: "r" }; return; }
+        if (Math.hypot(mx - tPt.x, my - tPt.y) < 17) { pushStudioUndo("rig"); state.selectedHandIdx = i; activeHandle = { kind: "hand", idx: i, part: "tip" }; return; }
+        if (Math.hypot(mx - wPt.x, my - wPt.y) < 17) { pushStudioUndo("rig"); state.selectedHandIdx = i; activeHandle = { kind: "hand", idx: i, part: "wrist" }; return; }
       }
 
       const cZones = Array.isArray(rig.customZones) ? rig.customZones : [];
@@ -4882,6 +5279,7 @@
           const ax = c.x + Math.cos(angRad) * aLen;
           const ay = c.y + Math.sin(angRad) * aLen;
           if (Math.hypot(mx - ax, my - ay) < 15) {
+            pushStudioUndo("rig");
             state.selectedZoneId = cz.id;
             renderCustomZonesList();
             activeHandle = { kind: "customZone", idx: i, part: "a" };
@@ -4891,12 +5289,14 @@
         const rxH = c.x - Math.sin(angRad) * r;
         const ryH = c.y + Math.cos(angRad) * r;
         if (Math.hypot(mx - rxH, my - ryH) < 15) {
+          pushStudioUndo("rig");
           state.selectedZoneId = cz.id;
           renderCustomZonesList();
           activeHandle = { kind: "customZone", idx: i, part: "r" };
           return;
         }
         if (Math.hypot(mx - c.x, my - c.y) < 20) {
+          pushStudioUndo("rig");
           state.selectedZoneId = cz.id;
           renderCustomZonesList();
           activeHandle = { kind: "customZone", idx: i, part: "c" };
@@ -4908,11 +5308,12 @@
         if (!z.obj) continue;
         const c = imageToScreen(z.obj.cx, z.obj.cy);
         const r = imageRadiusToScreen(z.obj.radius || 75);
-        if (Math.hypot(mx - (c.x + r), my - c.y) < 15) { activeHandle = { kind: "body", key: z.key, part: "r" }; return; }
-        if (Math.hypot(mx - c.x, my - c.y) < 20) { activeHandle = { kind: "body", key: z.key, part: "c" }; return; }
+        if (Math.hypot(mx - (c.x + r), my - c.y) < 15) { pushStudioUndo("rig"); activeHandle = { kind: "body", key: z.key, part: "r" }; return; }
+        if (Math.hypot(mx - c.x, my - c.y) < 20) { pushStudioUndo("rig"); activeHandle = { kind: "body", key: z.key, part: "c" }; return; }
       }
       // 4. If "+ Zone" is active, click anywhere to create a new zone!
       if (state.bodyAddMode) {
+        pushStudioUndo("rig");
         const im = screenToImage(mx, my);
         createCustomZoneAt(im.x, im.y);
       }
@@ -4924,10 +5325,11 @@
         const pin = rig.pins[i];
         const p = imageToScreen(pin.pivotX, pin.pivotY);
         const t = imageToScreen(pin.x, pin.y);
-        if (Math.hypot(mx - t.x, my - t.y) < 14) { activeHandle = { kind: "pin", idx: i, part: "tip" }; return; }
-        if (Math.hypot(mx - p.x, my - p.y) < 14) { activeHandle = { kind: "pin", idx: i, part: "pivot" }; return; }
+        if (Math.hypot(mx - t.x, my - t.y) < 14) { pushStudioUndo("rig"); activeHandle = { kind: "pin", idx: i, part: "tip" }; return; }
+        if (Math.hypot(mx - p.x, my - p.y) < 14) { pushStudioUndo("rig"); activeHandle = { kind: "pin", idx: i, part: "pivot" }; return; }
       }
       if (rig.pins.length >= 8) { showToast("Maximum 8 épingles atteint"); return; }
+      pushStudioUndo("rig");
       const im = screenToImage(mx, my);
       rig.pins.push({
         id: `pin_${Date.now()}`, name: `Pendule ${rig.pins.length + 1}`, type: "pendulum",
@@ -4978,6 +5380,19 @@
     runtime.mouseVelX = (nx - runtime.mouseX) * 25;
     runtime.mouseVelY = (ny - runtime.mouseY) * 25;
     runtime.mouseX = nx; runtime.mouseY = ny;
+
+    if (runtime.isPanningView) {
+      const cw = Math.max(1, editorCanvas.clientWidth);
+      const ch = Math.max(1, editorCanvas.clientHeight);
+      const { sx, sy } = getCoverScale();
+      const du = ((e.clientX - runtime.panStartX) / cw) * sx / runtime.targetZoom;
+      const dv = ((e.clientY - runtime.panStartY) / ch) * sy / runtime.targetZoom;
+      const maxPan = Math.max(0.02, 0.5 - 0.42 / runtime.targetZoom);
+      runtime.targetCenterX = Math.max(0.5 - maxPan, Math.min(0.5 + maxPan, runtime.panOrigCenterX - du));
+      runtime.targetCenterY = Math.max(0.5 - maxPan, Math.min(0.5 + maxPan, runtime.panOrigCenterY - dv));
+      updateZoomBadgeUI();
+      return;
+    }
 
     if (runtime.isStageDragging && state.tool === "preview") {
       runtime.dragOffsetX = Math.max(-1, Math.min(1, runtime.dragOffsetX + (e.clientX - runtime.dragStartX) / 260));
@@ -5198,6 +5613,12 @@
       hairFlowState.lastPt = null;
       saveHairFlowToServer();
     }
+    if (runtime.isPainting && runtime.paintMaskDirty) {
+      runtime.paintMaskDirty = false;
+      const isBgMask = state.brushTarget === "bg_wind" || state.brushTarget === "bg_sparkle";
+      saveMaskLayerToServer(isBgMask, false);
+    }
+    runtime.isPanningView = false;
     runtime.isStageDragging = false;
     runtime.isPainting = false;
     activeHandle = null;
@@ -5313,6 +5734,7 @@
       runtime.targetCenterX = getDefaultCenterX();
       runtime.targetCenterY = 0.5;
     }
+    updateZoomBadgeUI();
   }
 
   document.querySelectorAll(".pill[data-tool]").forEach((b) => b.addEventListener("click", () => setTool(b.dataset.tool)));
@@ -5366,6 +5788,7 @@
       setBonesAddMode(false);
       return;
     }
+    pushStudioUndo("rig");
     const target = document.getElementById("selNewBoneTarget")?.value || "char";
     const style = document.getElementById("selNewBoneStyle")?.value || "silk";
     const stMeta = BONE_STYLE_META[style] || BONE_STYLE_META.silk;
@@ -5385,6 +5808,7 @@
       breathTrack: style === "limb" ? 1.0 : 0.42,
       microTrack: style === "limb" ? 0.22 : 0.35,
       phase: Math.round((rig.boneChains.length * 1.15) * 100) / 100,
+      mirror: false,
       enabled: true,
     };
     rig.boneChains.push(newChain);
@@ -5425,6 +5849,8 @@
           <span class="zone-dot" style="background:${stMeta.color};"></span>
           <input type="text" class="zone-name-input" value="${(c.name || `Chaîne ${idx + 1}`).replace(/"/g, "&quot;")}" />
           <div class="detached-head-btns">
+            <button class="detached-icon-btn ${c.mirror ? "active-mirror" : ""}" data-act="mirror_toggle" title="Activer / désactiver le sens angulaire Miroir (battement symétrique G↔D)">🪞</button>
+            <button class="detached-icon-btn" data-act="mirror_clone" title="Créer automatiquement la chaîne jumelle symétrique G↔D (ailes, couettes, rubans)">⚖️</button>
             <button class="detached-icon-btn" data-act="flip" title="Inverser racine ↔ pointe">⇄</button>
             <button class="detached-icon-btn" data-act="dup" title="Dupliquer cette chaîne">⧉</button>
             <button class="detached-icon-btn" data-act="vis" title="Activer/Désactiver">${c.enabled === false ? "🚫" : "👁️"}</button>
@@ -5487,14 +5913,68 @@
         renderDetachedLayersList();
         saveRigToServer(null, false);
       });
+      card.querySelector('[data-act="mirror_toggle"]')?.addEventListener("click", () => {
+        pushStudioUndo("rig");
+        c.mirror = !Boolean(c.mirror);
+        renderBoneChainsList();
+        saveRigToServer(c.mirror ? "Sens Miroir G↔D activé 🪞" : "Sens normal rétabli", false);
+      });
+      card.querySelector('[data-act="mirror_clone"]')?.addEventListener("click", () => {
+        if (rig.boneChains.length >= 12) { showToast("Maximum 12 chaînes atteint"); return; }
+        pushStudioUndo("rig");
+        const symX = Number(rig.chestPivot?.cx ?? rig.headPivot?.cx ?? IMG_W * 0.5);
+        const mirroredJoints = (c.joints || []).map((p) => [
+          Math.round(Math.max(0, Math.min(IMG_W, 2 * symX - p[0])) * 10) / 10,
+          Math.round(p[1] * 10) / 10,
+        ]);
+        let mirrorTarget = c.target || "char";
+        if (mirrorTarget !== "char" && layers.length > 1) {
+          const srcLay = layers.find((l) => l.id === mirrorTarget);
+          if (srcLay) {
+            const wantX = 2 * symX - Number(srcLay.pivotX ?? IMG_W * 0.5);
+            const wantY = Number(srcLay.pivotY ?? IMG_H * 0.5);
+            let bestLay = null, bestDist = Infinity;
+            for (const cand of layers) {
+              if (cand.id === srcLay.id || cand.placement !== srcLay.placement) continue;
+              const d = Math.hypot(Number(cand.pivotX ?? IMG_W * 0.5) - wantX, (Number(cand.pivotY ?? IMG_H * 0.5) - wantY) * 1.4);
+              if (d < bestDist && d < Math.max(IMG_W, IMG_H) * 0.26) {
+                bestDist = d;
+                bestLay = cand;
+              }
+            }
+            if (bestLay) mirrorTarget = bestLay.id;
+          }
+        }
+        const swapLabel = (nm) => {
+          if (/gauche/i.test(nm)) return nm.replace(/gauche/ig, "Droite");
+          if (/droite/i.test(nm)) return nm.replace(/droite/ig, "Gauche");
+          if (/\bG\b/.test(nm)) return nm.replace(/\bG\b/g, "D");
+          if (/\bD\b/.test(nm)) return nm.replace(/\bD\b/g, "G");
+          return `${nm} (Miroir)`;
+        };
+        const twin = {
+          ...c,
+          id: `chain_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+          name: swapLabel(c.name || "Chaîne"),
+          target: mirrorTarget,
+          joints: mirroredJoints,
+          mirror: !Boolean(c.mirror),
+        };
+        rig.boneChains.push(twin);
+        state.selectedBoneId = twin.id;
+        renderBoneChainsList();
+        saveRigToServer(`Chaîne jumelle symétrique « ${twin.name} » créée ⚖️`, false);
+      });
       card.querySelector('[data-act="flip"]').addEventListener("click", () => {
         if (Array.isArray(c.joints) && c.joints.length >= 2) {
+          pushStudioUndo("rig");
           c.joints.reverse();
           saveRigToServer("Sens de la chaîne inversé ⇄", false);
         }
       });
       card.querySelector('[data-act="dup"]').addEventListener("click", () => {
         if (rig.boneChains.length >= 12) { showToast("Maximum 12 chaînes atteint"); return; }
+        pushStudioUndo("rig");
         const off = Math.round(Math.min(IMG_W, IMG_H) * 0.035);
         const clone = {
           ...c,
@@ -5509,11 +5989,13 @@
         saveRigToServer("Chaîne dupliquée ✓", false);
       });
       card.querySelector('[data-act="vis"]').addEventListener("click", () => {
+        pushStudioUndo("rig");
         c.enabled = c.enabled === false ? true : false;
         renderBoneChainsList();
         saveRigToServer(null, false);
       });
       card.querySelector('[data-act="del"]').addEventListener("click", () => {
+        pushStudioUndo("rig");
         rig.boneChains.splice(idx, 1);
         if (state.selectedBoneId === c.id) state.selectedBoneId = null;
         renderBoneChainsList();
@@ -6515,45 +6997,13 @@
   btnPaint.addEventListener("click", () => { state.brushErase = false; btnPaint.classList.add("active"); btnErase.classList.remove("active"); });
   btnErase.addEventListener("click", () => { state.brushErase = true; btnErase.classList.add("active"); btnPaint.classList.remove("active"); });
 
-  document.getElementById("btnSaveMask").addEventListener("click", async () => {
+  document.getElementById("btnSaveMask").addEventListener("click", () => {
     const isBg = state.brushTarget === "bg_wind" || state.brushTarget === "bg_sparkle";
-    const layer = isBg ? "bg_masks" : "char_masks";
-    try {
-      let bodyObj;
-      if (!isBg && editMasks.charData) {
-        // Split unpremultiplied RGBA into lossless opaque RGB + Alpha PNGs so Canvas2D never zeroes A=0 pixels!
-        const mw = editMasks.charDataW || IMG_W;
-        const mh = editMasks.charDataH || IMG_H;
-        const cRgb = document.createElement("canvas");
-        const cAlp = document.createElement("canvas");
-        cRgb.width = cAlp.width = mw;
-        cRgb.height = cAlp.height = mh;
-        const ctxR = cRgb.getContext("2d");
-        const ctxA = cAlp.getContext("2d");
-        const imgR = ctxR.createImageData(mw, mh);
-        const imgA = ctxA.createImageData(mw, mh);
-        const src = editMasks.charData;
-        const dR = imgR.data, dA = imgA.data;
-        for (let i = 0; i < src.length; i += 4) {
-          dR[i] = src[i]; dR[i + 1] = src[i + 1]; dR[i + 2] = src[i + 2]; dR[i + 3] = 255;
-          const a = src[i + 3];
-          dA[i] = a; dA[i + 1] = a; dA[i + 2] = a; dA[i + 3] = 255;
-        }
-        ctxR.putImageData(imgR, 0, 0);
-        ctxA.putImageData(imgA, 0, 0);
-        bodyObj = { rgbDataUrl: cRgb.toDataURL("image/png"), alphaDataUrl: cAlp.toDataURL("image/png") };
-      } else {
-        bodyObj = { dataUrl: editMasks.bgCanvas.toDataURL("image/png") };
-      }
-      const res = await fetch(`/api/mask/${layer}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(bodyObj),
-      });
-      if (res.ok) showToast("Masque sauvegardé !");
-    } catch (_) { showToast("Indisponible hors serveur"); }
+    saveMaskLayerToServer(isBg, true);
   });
 
+  document.getElementById("btnUndo")?.addEventListener("click", performStudioUndo);
+  document.getElementById("btnRedo")?.addEventListener("click", performStudioRedo);
   document.getElementById("btnCinema").addEventListener("click", () => setUIVisible(false));
   document.getElementById("btnTogglePanels")?.addEventListener("click", toggleAllSidePanels);
   document.getElementById("btnToggleLeftPanel")?.addEventListener("click", () => setLeftPanelOpen(!state.leftPanelOpen));
@@ -6561,6 +7011,25 @@
   btnShowUI.addEventListener("click", () => setUIVisible(true));
   window.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA") return;
+    if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) {
+      e.preventDefault();
+      if (e.shiftKey) performStudioRedo();
+      else performStudioUndo();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && (e.key === "y" || e.key === "Y")) {
+      e.preventDefault();
+      performStudioRedo();
+      return;
+    }
+    if (e.code === "Space") {
+      runtime.spaceHeld = true;
+    }
+    if (e.key === "0") {
+      resetViewportZoomPan();
+      showToast("Vue recadrée à 100 % 🔍");
+      return;
+    }
     if (e.key === "h" || e.key === "H") setUIVisible(!state.uiVisible);
     if (e.key === "Tab" || e.key === "p" || e.key === "P") {
       e.preventDefault();
@@ -6572,13 +7041,18 @@
     }
     if (e.key === "Escape" && state.tool !== "preview") setTool("preview");
   });
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "Space") runtime.spaceHeld = false;
+  });
 
   function applyPreset(key) {
     const p = PRESETS[key];
     if (!p) return;
+    pushStudioUndo("settings");
     Object.assign(state, p);
     document.querySelectorAll(".preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.preset === key));
     syncUIFromState();
+    scheduleSaveProjectSettings(120);
   }
   document.querySelectorAll(".preset-btn").forEach((b) => b.addEventListener("click", () => applyPreset(b.dataset.preset)));
 
@@ -6627,21 +7101,25 @@
   });
 
   document.getElementById("btnResetSlidersZero")?.addEventListener("click", () => {
+    pushStudioUndo("settings");
     Object.assign(state, ZERO_MANUAL_STATE);
     runtime.dragOffsetX = 0; runtime.dragOffsetY = 0;
     document.getElementById("selViewMode").value = "final";
     document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
     syncUIFromState();
+    scheduleSaveProjectSettings(100);
     document.getElementById("resetOverlay")?.classList.add("hidden");
     showToast("Tous les curseurs remis à 0 (masques & zones conservés) ✓");
   });
 
   document.getElementById("btnResetDefaults")?.addEventListener("click", () => {
+    pushStudioUndo("settings");
     Object.assign(state, defaults);
     runtime.dragOffsetX = 0; runtime.dragOffsetY = 0;
     document.getElementById("selViewMode").value = "final";
     document.querySelectorAll(".preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.preset === "awake"));
     syncUIFromState();
+    scheduleSaveProjectSettings(100);
     document.getElementById("resetOverlay")?.classList.add("hidden");
     showToast("Réglages Studio par défaut rétablis ✓");
   });
@@ -6755,7 +7233,10 @@
   ];
   selectBindings.forEach(([id, key]) => {
     const el = document.getElementById(id);
-    if (el) el.addEventListener("change", (e) => { state[key] = e.target.value; });
+    if (el) el.addEventListener("change", (e) => {
+      state[key] = e.target.value;
+      scheduleSaveProjectSettings(150);
+    });
   });
 
   sliderBindings.forEach(([slId, valId, key]) => {
@@ -6766,6 +7247,7 @@
       state[key] = parseFloat(sl.value);
       out.textContent = state[key].toFixed(2);
     });
+    sl.addEventListener("change", () => scheduleSaveProjectSettings(220));
   });
 
   const checkBindings = [
@@ -6778,7 +7260,10 @@
   ];
   checkBindings.forEach(([id, key]) => {
     const el = document.getElementById(id);
-    if (el) el.addEventListener("change", (e) => { state[key] = e.target.checked; });
+    if (el) el.addEventListener("change", (e) => {
+      state[key] = e.target.checked;
+      scheduleSaveProjectSettings(150);
+    });
   });
 
   // =========================================================================
@@ -6804,6 +7289,8 @@
       const el = document.getElementById(id);
       if (el) el.value = state[key];
     });
+    const selLight = document.getElementById("selLightPreset");
+    if (selLight) selLight.value = state.lightPreset || "none";
   }
 
   // Drag & Drop AI Import
@@ -7866,9 +8353,9 @@
     runtime.viewCenterX += (runtime.targetCenterX - runtime.viewCenterX) * zLerp;
     runtime.viewCenterY += (runtime.targetCenterY - runtime.viewCenterY) * zLerp;
 
-    // Camera parallax
+    // Camera parallax (frozen to 0 when Motion Rigidity Heatmap is active so ONLY real local deformation lights up!)
     let targetX = 0, targetY = 0;
-    if (state.tool === "preview") {
+    if (state.tool === "preview" && !state.motionHeatmap) {
       if (state.mouseTrack) { targetX += runtime.mouseX * 0.72; targetY += runtime.mouseY * 0.72; }
       if (state.idleDrift) {
         targetX += Math.sin(t * 0.34) * 0.22 + Math.cos(t * 0.19) * 0.09;
@@ -8287,6 +8774,8 @@
   (function wireWorkbenchV5() {
     const btnExploded = document.getElementById("btnExploded3D");
     const btnWire = document.getElementById("btnWireframe");
+    const btnMotionHeat = document.getElementById("btnMotionHeatmap");
+    const btnZoomReset = document.getElementById("btnZoomReset");
     const btnCompare = document.getElementById("btnCompareSplit");
     const btnAudit = document.getElementById("btnAudit");
     const auditOverlay = document.getElementById("auditOverlay");
@@ -8302,6 +8791,7 @@
     if (selLight) {
       selLight.addEventListener("change", () => {
         state.lightPreset = selLight.value;
+        scheduleSaveProjectSettings(150);
         if (state.lightPreset === "flashlight") {
           showToast("🔦 Lampe Torche 3D active — déplace ta souris sur l'image !");
         }
@@ -8312,13 +8802,35 @@
         state.relightAmp = parseFloat(slRelight.value);
         if (valRelight) valRelight.textContent = state.relightAmp.toFixed(2);
       });
+      slRelight.addEventListener("change", () => scheduleSaveProjectSettings(220));
     }
     if (slSpec) {
       slSpec.addEventListener("input", () => {
         state.specAmp = parseFloat(slSpec.value);
         if (valSpec) valSpec.textContent = state.specAmp.toFixed(2);
       });
+      slSpec.addEventListener("change", () => scheduleSaveProjectSettings(220));
     }
+
+    btnMotionHeat?.addEventListener("click", () => {
+      state.motionHeatmap = !state.motionHeatmap;
+      if (state.motionHeatmap) {
+        state.exploded3D = false;
+        btnExploded?.classList.remove("active");
+        resetMotionHeatmapBuffer();
+      }
+      btnMotionHeat.classList.toggle("active", state.motionHeatmap);
+      showToast(
+        state.motionHeatmap
+          ? "🔥 Inspecteur de Rigidité actif — Bleu = 100 % rigide • Vert/Or = zones animées"
+          : "Inspecteur de rigidité masqué"
+      );
+    });
+
+    btnZoomReset?.addEventListener("click", () => {
+      resetViewportZoomPan();
+      showToast("Vue recadrée à 100 % 🔍");
+    });
 
     btnExploded?.addEventListener("click", () => {
       state.exploded3D = !state.exploded3D;

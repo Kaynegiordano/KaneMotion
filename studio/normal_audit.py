@@ -269,9 +269,14 @@ def audit_project_layers(project_dir: str) -> dict:
     if os.path.isfile(cm_path):
         cm_im = Image.open(cm_path)
         if cm_im.mode != "RGBA":
-            cm_ok = False
+            # Auto-heal 24-bit RGB char_masks.png -> proper 4-channel RGBA (A=0) so emissiveMask never blows out
+            cm_rgb = np.array(cm_im.convert("RGB"))
+            healed = np.dstack([cm_rgb, np.zeros(cm_rgb.shape[:2], dtype=np.uint8)])
+            cm_im.close()
+            Image.fromarray(healed, "RGBA").save(cm_path)
         else:
             a_mean = float(np.array(cm_im)[:, :, 3].mean()) / 255.0
+            cm_im.close()
             if a_mean > 0.35:
                 cm_ok = False
     s5 = (3 if has_depth else 0) + (3 if has_lp else 0) + (2 if has_norm else 0) + (2 if cm_ok else 0)
@@ -288,22 +293,44 @@ def audit_project_layers(project_dir: str) -> dict:
     })
 
     # ------------------------------------------------------------------
-    # CHECK 6: Rig & Multi-Layer Animation Safety (10 pts)
+    # CHECK 6: Rig & Anatomical Rigid-Skeleton Safety (10 pts)
     # ------------------------------------------------------------------
     rig_warns = []
     for lyr in extra:
-        bb = lyr.get("bbox") or [0, 0, W, H]
+        bb = lyr.get("bbox") or [0, 0, W_full, H_full]
         amp = float(lyr.get("amplitude", 1.0))
-        if bb[2] > W * 0.55 and bb[3] > H * 0.55 and amp > 0.30 and lyr.get("mode") in ("swing", "float"):
+        if bb[2] > W_full * 0.55 and bb[3] > H_full * 0.55 and amp > 0.30 and lyr.get("mode") in ("swing", "float"):
             rig_warns.append(f"{lyr.get('name')} trop grand pour swing/float")
     if not rig.get("eyes"):
         rig_warns.append("Yeux non calibrés")
-    s6 = max(0, 10 - len(rig_warns) * 4)
+
+    # Anatomical guard: detect character-targeted bone chains overlapping central face box or excessive face mask bleed
+    fb = rig.get("faceBox")
+    bone_chains = [c for c in (rig.get("boneChains") or []) if c and c.get("enabled") is not False]
+    mirror_cnt = sum(1 for c in bone_chains if c.get("mirror"))
+    if fb and len(fb) == 4:
+        fx1, fy1, fx2, fy2 = [float(v) for v in fb]
+        icx1, icy1 = int(np.clip(round((fx1 + (fx2 - fx1) * 0.18) * a_scale), 0, W - 1)), int(np.clip(round((fy1 + (fy2 - fy1) * 0.18) * a_scale), 0, H - 1))
+        icx2, icy2 = int(np.clip(round((fx2 - (fx2 - fx1) * 0.18) * a_scale), 0, W)), int(np.clip(round((fy2 - (fy2 - fy1) * 0.18) * a_scale), 0, H))
+        if icx2 > icx1 + 4 and icy2 > icy1 + 4 and os.path.isfile(cm_path):
+            cm_s = np.array(Image.open(cm_path).convert("RGBA").resize((W, H), Image.BILINEAR))
+            face_warp_bleed = float(np.maximum(cm_s[icy1:icy2, icx1:icx2, 0], cm_s[icy1:icy2, icx1:icx2, 1]).mean()) / 255.0
+            if face_warp_bleed > 0.22:
+                rig_warns.append("Masque vent/resp. déborde sur le visage")
+        for c in bone_chains:
+            if (c.get("target") or "char") == "char" and float(c.get("amp", 0.65)) > 0.05:
+                for jx, jy in (c.get("joints") or [])[1:]:
+                    if (fx1 + (fx2 - fx1) * 0.15) <= float(jx) <= (fx2 - (fx2 - fx1) * 0.15) and (fy1 + (fy2 - fy1) * 0.15) <= float(jy) <= (fy2 - (fy2 - fy1) * 0.15):
+                        rig_warns.append(f"Os « {c.get('name', 'Perso')} » traverse le visage")
+                        break
+
+    s6 = max(0, 10 - len(rig_warns) * 3)
     st6 = "ok" if s6 >= 9 else ("warn" if s6 >= 6 else "fail")
+    bone_note = f", {len(bone_chains)} chaîne(s) d'os" + (f" ({mirror_cnt} miroir)" if mirror_cnt else "") if bone_chains else ""
     checks.append({
-        "name": "Cohérence Rig & Calques",
+        "name": "Anatomie rigide & Cohérence Rig",
         "score": s6, "max": 10, "status": st6,
-        "detail": f"{len(extra)} calque(s) détaché(s) sains + yeux calibrés ✓" if not rig_warns else " · ".join(rig_warns[:2]),
+        "detail": f"{len(extra)} calque(s) sains{bone_note} + yeux calibrés ✓" if not rig_warns else " · ".join(rig_warns[:3]),
     })
 
     total = sum(c["score"] for c in checks)

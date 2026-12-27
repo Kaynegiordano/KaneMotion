@@ -426,6 +426,8 @@
           <option value="masks">Vue : Masques Décor / Perso</option>
         </select>
         <button id="btnImport" class="action-btn accent-outline" title="Importer une nouvelle image (ou glisser-déposer)">+ Importer</button>
+        <button id="btnUndo" class="action-btn icon-only-btn" disabled title="Annuler la dernière action (Ctrl+Z)">↩</button>
+        <button id="btnRedo" class="action-btn icon-only-btn" disabled title="Rétablir (Ctrl+Y)">↪</button>
         <button id="btnResetTop" class="action-btn" title="Réinitialiser l'animation (Partir de zéro en mode manuel ou curseurs à 0)">↺ Reset</button>
         <button id="btnRetouchePsd" class="action-btn" style="display:none;" title="Exporter en calques.psd et ouvrir dans l'éditeur externe">🎨 Retouche</button>
         <button id="btnReloadPsd" class="action-btn" style="display:none;" title="Recharger calques.psd après modification externe">🔄 PSD</button>
@@ -806,8 +808,8 @@
         <div class="slider-group">
           <div class="group-title">Légers Gestes &amp; Physique</div>
           <div class="slider-row">
-            <div class="slider-label"><span>Geste Main &amp; Doigts</span><output id="valHandGesture">1.15</output></div>
-            <input type="range" id="slHandGesture" min="0" max="2.5" step="0.05" value="1.15" />
+            <div class="slider-label"><span>Geste Main &amp; Doigts</span><output id="valHandGesture">0.00</output></div>
+            <input type="range" id="slHandGesture" min="0" max="2.5" step="0.05" value="0.00" />
           </div>
           <div class="slider-row">
             <div class="slider-label"><span>Ondulation Corps / Épaules</span><output id="valBodySway">0.25</output></div>
@@ -834,8 +836,8 @@
             <input type="range" id="slHairSheen" min="0" max="1.5" step="0.05" value="0.28" />
           </div>
           <div class="slider-row">
-            <div class="slider-label"><span>Vent Cape &amp; Drapé</span><output id="valCapeWind">0.70</output></div>
-            <input type="range" id="slCapeWind" min="0" max="2.5" step="0.05" value="0.70" />
+            <div class="slider-label"><span>Vent Cape &amp; Drapé</span><output id="valCapeWind">0.00</output></div>
+            <input type="range" id="slCapeWind" min="0" max="2.5" step="0.05" value="0.00" />
           </div>
           <div class="slider-row">
             <div class="slider-label"><span>Inertie Physics3 (Pendules S)</span><output id="valPhysics3">0.35</output></div>
@@ -1004,12 +1006,14 @@
       </div>
     </aside>
 
-    <!-- v5.0 Bottom Workbench Inspection Dock -->
+    <!-- v5.0 / v7.0 Bottom Workbench Inspection Dock -->
     <div id="workbenchDock" class="workbench-dock glass">
       <button type="button" id="btnExploded3D" class="wb-btn" title="Vue éclatée 3D de tous les calques (glisse pour pivoter)">🧊 Vue 3D</button>
-      <button type="button" id="btnWireframe" class="wb-btn" title="Superposer le maillage triangulaire ArtMesh 32×20 et les os">🕸️ Maillage</button>
+      <button type="button" id="btnWireframe" class="wb-btn" title="Superposer le maillage triangulaire Puppet Mesh 64×40 et les os">🕸️ Maillage</button>
+      <button type="button" id="btnMotionHeatmap" class="wb-btn" title="Inspecteur de rigidité &amp; carte thermique du mouvement en direct (Bleu = 100 % rigide, Vert/Or = animé)">🔥 Mouvement</button>
       <button type="button" id="btnCompareSplit" class="wb-btn" title="Curseur de comparaison pixel-à-pixel avec l'image d'origine">◫ Avant/Après</button>
-      <button type="button" id="btnAudit" class="wb-btn wb-audit" title="Audit automatique 0-100 de la propreté des calques et cartes 3D">🩺 Audit</button>
+      <button type="button" id="btnZoomReset" class="wb-btn" title="Molette = Zoom précis sur le curseur • Clic molette ou Espace+Glisser = Panoramique • Clic ou touche 0 = Réinitialiser la vue">🔍 100%</button>
+      <button type="button" id="btnAudit" class="wb-btn wb-audit" title="Audit automatique 0-100 de la propreté des calques, de l'anatomie rigide et des cartes 3D">🩺 Audit</button>
     </div>
   </div>
 

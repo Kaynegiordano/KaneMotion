@@ -250,9 +250,9 @@ def _trace_layer_chain(alpha_u8: np.ndarray, pivot_xy, W: int, H: int, num_joint
 
 def generate_auto_bone_chains(project_dir: str) -> dict:
     """
-    Build smart studio starter bone chains for:
-      - Detached / NB3 hair, veil, cape, and ribbon layers (silky 4-joint chains)
-      - Character lower-body / tail / hair / head flow axis when clearly articulated
+    Build smart studio starter bone chains strictly on detached / NB3 layers (wings, back hair tails,
+    front wisps, capes, veils, ribbons — up to 8 chains), with automatic left/right mirror pairing
+    for symmetric back appendages, while keeping the human character body/limbs 100% rigid!
     """
     rig_path = os.path.join(project_dir, "rig.json")
     if not os.path.isfile(rig_path):
@@ -262,12 +262,20 @@ def generate_auto_bone_chains(project_dir: str) -> dict:
 
     W = int(rig.get("width", 1920))
     H = int(rig.get("height", 1080))
+    head_raw = rig.get("headPivot") or {}
+    chest_raw = rig.get("chestPivot") or {}
+    sym_x = float(
+        chest_raw.get("cx")
+        if isinstance(chest_raw, dict) and "cx" in chest_raw
+        else (head_raw.get("cx") if isinstance(head_raw, dict) and "cx" in head_raw else W * 0.5)
+    )
     chains = []
 
-    # 1. Auto-chain every detached / NB3 layer (ideal for Back Hair, Front Wisps, Capes, Veils!)
-    extra_layers = rig.get("extraLayers") or []
+    # Auto-chain detached / NB3 layers (never put rubbery limb bones directly on character.png's human legs/arms!)
+    extra_layers = [l for l in (rig.get("extraLayers") or []) if l.get("visible") is not False]
+    layer_metas = []
     for idx, lay in enumerate(extra_layers):
-        if len(chains) >= 4:
+        if len(chains) >= 8:
             break
         rel_file = lay.get("file", "")
         fpath = os.path.join(project_dir, rel_file)
@@ -284,76 +292,53 @@ def generate_auto_bone_chains(project_dir: str) -> dict:
         joints, radius = traced
         is_back = str(lay.get("placement", "front")) == "back"
         mode = str(lay.get("mode", "ribbon"))
-        is_rigid = mode == "swing"
+        is_rigid = mode in ("swing", "breathe_part")
         c_style = "limb" if is_rigid else ("cloth" if mode == "cape" else ("silk" if is_back else "ribbon"))
-        chains.append({
+        entry = {
             "id": f"chain_auto_{idx + 1}",
             "name": f"Chaîne — {lay.get('name', f'Calque {idx + 1}')}",
             "target": lay["id"],
             "style": c_style,
             "joints": joints,
             "radius": radius,
-            "taper": 0.78 if is_rigid else 0.72,
-            "amp": 0.65 if is_back else (0.55 if not is_rigid else 0.45),
-            "speed": 0.92 if is_back else 1.05,
-            "stiffness": 0.72 if is_rigid else (0.30 if is_back else 0.36),
-            "phase": round(idx * 1.15, 2),
+            "taper": 0.82 if is_rigid else 0.72,
+            "amp": 0.58 if is_back else (0.52 if not is_rigid else 0.42),
+            "speed": 0.90 if is_back else 1.02,
+            "stiffness": 0.82 if is_rigid else (0.32 if is_back else 0.36),
+            "breathTrack": 0.45 if is_rigid else 0.38,
+            "microTrack": 0.22 if is_rigid else 0.32,
+            "phase": round(idx * 0.85, 2),
+            "mirror": False,
             "enabled": True,
-        })
+        }
+        chains.append(entry)
+        tip = joints[-1]
+        layer_metas.append((entry, is_back, float(tip[0]) - sym_x, float(tip[1]), float((alpha > 40).sum())))
 
-    # 2. Auto-chain main Character's extended lower body / tail / skirt if it extends away from chestPivot
-    char_path = os.path.join(project_dir, "character.png")
-    if os.path.isfile(char_path) and len(chains) < 6:
-        cim = Image.open(char_path).convert("RGBA")
-        if cim.size != (W, H):
-            cim = cim.resize((W, H), Image.Resampling.BILINEAR)
-        c_alpha = np.array(cim)[..., 3]
-        head_raw = rig.get("headPivot") or {}
-        chest_raw = rig.get("chestPivot") or {}
-        hx = float(head_raw["cx"] if isinstance(head_raw, dict) and "cx" in head_raw else (head_raw[0] if isinstance(head_raw, list) else W * 0.5))
-        hy = float(head_raw["cy"] if isinstance(head_raw, dict) and "cy" in head_raw else (head_raw[1] if isinstance(head_raw, list) else H * 0.32))
-        hr = float(head_raw["radius"] if isinstance(head_raw, dict) and "radius" in head_raw else (head_raw[2] if isinstance(head_raw, list) else W * 0.14))
-        cx = float(chest_raw["cx"] if isinstance(chest_raw, dict) and "cx" in chest_raw else (chest_raw[0] if isinstance(chest_raw, list) else W * 0.5))
-        cy = float(chest_raw["cy"] if isinstance(chest_raw, dict) and "cy" in chest_raw else (chest_raw[1] if isinstance(chest_raw, list) else H * 0.54))
-        cr = float(chest_raw["radius"] if isinstance(chest_raw, dict) and "radius" in chest_raw else (chest_raw[2] if isinstance(chest_raw, list) else W * 0.16))
-
-        # Mask out head & upper chest so we trace only the trailing body / tail / skirt / dress
-        ys, xs = np.where(c_alpha > 48)
-        if len(xs) > 200:
-            dist_head = np.hypot(xs - hx, ys - hy)
-            dist_chest = np.hypot(xs - cx, ys - cy)
-            far_body = (dist_head > hr * 1.35) & (dist_chest > cr * 0.75)
-            if far_body.sum() > 400:
-                sub_alpha = np.zeros_like(c_alpha)
-                sub_alpha[ys[far_body], xs[far_body]] = 255
-                # Start chain near lower chest / waist boundary closest to the trailing mass
-                fx_mean = float(xs[far_body].mean())
-                fy_mean = float(ys[far_body].mean())
-                vdx = fx_mean - cx
-                vdy = fy_mean - cy
-                vlen = math.hypot(vdx, vdy) + 1e-6
-                waist_x = cx + (vdx / vlen) * cr * 0.55
-                waist_y = cy + (vdy / vlen) * cr * 0.55
-                traced_body = _trace_layer_chain(sub_alpha, [waist_x, waist_y], W, H, num_joints=3)
-                if traced_body:
-                    b_joints, b_rad = traced_body
-                    # Check length is meaningful (>= 12% of max dim)
-                    span_b = math.hypot(b_joints[-1][0] - b_joints[0][0], b_joints[-1][1] - b_joints[0][1])
-                    if span_b >= max(W, H) * 0.12:
-                        chains.append({
-                            "id": "chain_auto_body",
-                            "name": "Membre / Traîne (Articulé)",
-                            "target": "char",
-                            "style": "limb",
-                            "joints": b_joints,
-                            "radius": round(min(min(W, H) * 0.14, max(b_rad, min(W, H) * 0.08)), 1),
-                            "taper": 0.80,
-                            "amp": 0.45,
-                            "speed": 0.78,
-                            "stiffness": 0.68,
-                            "phase": 0.5,
-                            "enabled": True,
-                        })
+    # Detect left/right symmetric back pairs (e.g. left/right wings or twin back hair tails) -> sync phase + mirror=True!
+    paired = set()
+    for i in range(len(layer_metas)):
+        if i in paired:
+            continue
+        ci, back_i, dx_i, ty_i, area_i = layer_metas[i]
+        if not back_i or abs(dx_i) < W * 0.03:
+            continue
+        for j in range(i + 1, len(layer_metas)):
+            if j in paired:
+                continue
+            cj, back_j, dx_j, ty_j, area_j = layer_metas[j]
+            if not back_j or dx_i * dx_j >= 0:
+                continue
+            area_ratio = min(area_i, area_j) / max(1.0, max(area_i, area_j))
+            if abs(ty_i - ty_j) <= H * 0.16 and area_ratio >= 0.42:
+                left_c, right_c = (ci, cj) if dx_i < 0 else (cj, ci)
+                right_c["phase"] = left_c["phase"]
+                right_c["speed"] = left_c["speed"]
+                right_c["style"] = left_c["style"]
+                right_c["stiffness"] = left_c["stiffness"]
+                right_c["mirror"] = True
+                paired.update((i, j))
+                break
 
     rig["boneChains"] = chains
     with open(rig_path, "w", encoding="utf-8") as f:

@@ -68,9 +68,10 @@ def _build_bone_chains_hlsl(chains: list, amp_uniform: str, px_var: str = "bcPx"
         taper = max(0.35, min(1.35, float(c.get("taper", 0.78))))
         b_trk = float(c.get("breathTrack", 1.0 if style == "limb" else 0.42))
         m_trk = float(c.get("microTrack", 0.22 if style == "limb" else 0.35))
+        m_sign = -1.0 if bool(c.get("mirror")) else 1.0
         spd_freq = 0.92 if style == "limb" else (1.05 if style == "silk" else (1.24 if style == "cloth" else 1.42))
         base_omega = spd_freq * spd
-        lines.append(f"\t\t{{ // Chain #{ci + 1} ({style}, multi-track)")
+        lines.append(f"\t\t{{ // Chain #{ci + 1} ({style}, multi-track{', mirror' if m_sign < 0 else ''})")
         lines.append(f"\t\t\tfloat cAmp = {amp:.4f} * {amp_uniform};")
         lines.append(f"\t\t\tfloat cT = g_Time * {base_omega:.4f} + {phase:.4f};")
         lines.append(f"\t\t\tfloat cTSlow = g_Time * {base_omega * 0.53:.4f} + {phase * 0.7:.4f};")
@@ -132,7 +133,7 @@ def _build_bone_chains_hlsl(chains: list, amp_uniform: str, px_var: str = "bcPx"
                     f" + (breathPhase - 0.5) * {kb:.5f}"
                     f" + cos(cTSlow - {lag * 0.75:.4f}) * {km1:.5f} + sin(cTMicro - {k * 1.35:.4f} + 0.4) * {km2:.5f}) * cAmp;"
                 )
-            lines.append("\t\t\t\tcumAng += sAng;")
+            lines.append(f"\t\t\t\tcumAng += sAng * {m_sign:.1f};")
             lines.append("\t\t\t\tfloat cf = cos(cumAng); float sf = sin(cumAng);")
             lines.append(f"\t\t\t\tvec2 restA = vec2({float(p0[0]):.2f}, {float(p0[1]):.2f});")
             lines.append(f"\t\t\t\tvec2 rVec = vec2({rx:.2f}, {ry:.2f});")
@@ -1383,6 +1384,8 @@ def _build_layer_parent_hlsl(
             phase = float(ch.get("phase", 0.0))
             b_trk = float(ch.get("breathTrack", 1.0 if style == "limb" else 0.42))
             m_trk = float(ch.get("microTrack", 0.22 if style == "limb" else 0.35))
+            pm_sign = -1.0 if bool(ch.get("mirror")) else 1.0
+            eff_amp = amp * pm_sign
             spd_freq = 0.92 if style == "limb" else (1.05 if style == "silk" else (1.24 if style == "cloth" else 1.42))
             om = spd_freq * spd
             rj = pts[j_idx]
@@ -1390,7 +1393,7 @@ def _build_layer_parent_hlsl(
             swt = max(0.0, min(1.0, (0.95 - p_norm) / 0.71))
             sw_w = swt * swt * (3.0 - 2.0 * swt)
             lines = [
-                f"\t{{ // Parent Bone: {cid} (joint {j_idx})",
+                f"\t{{ // Parent Bone: {cid} (joint {j_idx}{', mirror' if pm_sign < 0 else ''})",
                 f"\t\tfloat pbT = g_Time * {om:.4f} + {phase:.4f};",
                 f"\t\tfloat pbTS = g_Time * {om * 0.53:.4f} + {phase * 0.7:.4f};",
                 f"\t\tfloat pbTM = g_Time * {om * 1.618:.4f} - {phase * 0.5:.4f};",
@@ -1406,23 +1409,23 @@ def _build_layer_parent_hlsl(
                     kw = 0.048 + k * 0.022 * (1.0 - stiff * 0.4)
                     kd = 0.28 * (1.0 - stiff * 0.5) * 0.018
                     kb = 0.016 * b_trk * (0.55 + 0.45 * t1)
-                    lines.append(f"\t\tpbAng += ((pow(max(0.0001, 0.5 + 0.5*sin(pbT - {lag:.4f})), 1.65) - 0.38)*{kw:.5f} + sin(pbT*2.0 - {lag*1.35:.4f} + 0.7)*{kd:.5f} + (breathPhase - 0.5)*{kb:.5f} + sin(pbTS - {lag*0.65:.4f} + 1.1)*{0.014*m_trk:.5f} + cos(pbTM - {k*1.15:.4f})*{0.010*(1.0-stiff*0.45)*m_trk:.5f}) * {amp:.4f};")
+                    lines.append(f"\t\tpbAng += ((pow(max(0.0001, 0.5 + 0.5*sin(pbT - {lag:.4f})), 1.65) - 0.38)*{kw:.5f} + sin(pbT*2.0 - {lag*1.35:.4f} + 0.7)*{kd:.5f} + (breathPhase - 0.5)*{kb:.5f} + sin(pbTS - {lag*0.65:.4f} + 1.1)*{0.014*m_trk:.5f} + cos(pbTM - {k*1.15:.4f})*{0.010*(1.0-stiff*0.45)*m_trk:.5f}) * {eff_amp:.4f};")
                 elif style == "cloth":
                     lag = k * (1.28 - stiff * 0.65)
                     k1 = 0.042 + k * 0.026 * (1.0 - stiff * 0.45)
                     k2 = 0.018 * (1.0 - stiff * 0.55)
                     kb = 0.018 * b_trk * (0.5 + 0.5 * t1)
-                    lines.append(f"\t\tpbAng += (sin(pbT - {lag:.4f})*{k1:.5f} + cos(pbT*2.0 - {lag*1.5:.4f} + 0.6)*{k2:.5f} + (breathPhase - 0.5)*{kb:.5f} + sin(pbTS - {lag*0.8:.4f} + 0.5)*{0.015*m_trk:.5f}) * {amp:.4f};")
+                    lines.append(f"\t\tpbAng += (sin(pbT - {lag:.4f})*{k1:.5f} + cos(pbT*2.0 - {lag*1.5:.4f} + 0.6)*{k2:.5f} + (breathPhase - 0.5)*{kb:.5f} + sin(pbTS - {lag*0.8:.4f} + 0.5)*{0.015*m_trk:.5f}) * {eff_amp:.4f};")
                 elif style == "limb":
                     lag = k * (0.55 - stiff * 0.30)
                     k1 = 0.026 + k * 0.012 * (1.0 - stiff * 0.55)
                     kb = 0.026 * b_trk * (1.0 if k == 0 else 0.45)
-                    lines.append(f"\t\tpbAng += (sin(pbT - {lag:.4f})*{k1:.5f} + (breathPhase - 0.5)*{kb:.5f} + sin(pbTS - {lag*0.5:.4f} + 1.3)*{0.011*(1.0-stiff*0.45)*m_trk:.5f}) * {amp:.4f};")
+                    lines.append(f"\t\tpbAng += (sin(pbT - {lag:.4f})*{k1:.5f} + (breathPhase - 0.5)*{kb:.5f} + sin(pbTS - {lag*0.5:.4f} + 1.3)*{0.011*(1.0-stiff*0.45)*m_trk:.5f}) * {eff_amp:.4f};")
                 else:
                     lag = k * (1.35 - stiff * 0.72)
                     k1 = 0.052 + k * 0.030 * (1.0 - stiff * 0.42)
                     k2 = 0.022 * (1.0 - stiff * 0.58)
-                    lines.append(f"\t\tpbAng += (sin(pbT - {lag:.4f})*{k1:.5f} + sin(pbT*2.0 - {lag*1.45:.4f} + 0.9)*{k2:.5f} + (breathPhase - 0.5)*{0.015*b_trk:.5f} + cos(pbTS - {lag*0.75:.4f})*{0.016*m_trk:.5f}) * {amp:.4f};")
+                    lines.append(f"\t\tpbAng += (sin(pbT - {lag:.4f})*{k1:.5f} + sin(pbT*2.0 - {lag*1.45:.4f} + 0.9)*{k2:.5f} + (breathPhase - 0.5)*{0.015*b_trk:.5f} + cos(pbTS - {lag*0.75:.4f})*{0.016*m_trk:.5f}) * {eff_amp:.4f};")
                 lines.append(f"\t\tpbDef += vec2({rx:.2f}*cos(pbAng) - ({ry:.2f})*sin(pbAng), ({rx:.2f})*sin(pbAng) + ({ry:.2f})*cos(pbAng));")
             lines.extend([
                 "\t\tfloat tSway = g_Time * 0.56;",
